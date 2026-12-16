@@ -10,10 +10,14 @@ import {
   X, 
   ChevronDown,
   RefreshCw,
-  AlertTriangle
+  AlertTriangle,
+  Truck,
+  RotateCcw,
+  CheckCircle2
 } from 'lucide-react';
 import { fetchAdminOrders, updateOrderStatus } from '../../redux/slices/orderSlice';
 import refundService from '../../services/refundService';
+import api from '../../api/axiosConfig';
 import { REFUND_REASON_LABELS, RefundReasonCode } from '../../constants/refundConstants';
 
 export default function ManageOrders() {
@@ -33,6 +37,19 @@ export default function ManageOrders() {
   const [refundLoading, setRefundLoading] = useState(false);
   const [refundError, setRefundError] = useState(null);
   const [refundSuccess, setRefundSuccess] = useState(null);
+
+  // Tracking Modal State
+  const [trackingModalOrder, setTrackingModalOrder] = useState(null);
+  const [courierName, setCourierName] = useState('BlueDart');
+  const [trackingNumber, setTrackingNumber] = useState('');
+  const [trackingUrl, setTrackingUrl] = useState('');
+  const [trackingLoading, setTrackingLoading] = useState(false);
+
+  // Return Decision Modal State
+  const [returnDecisionOrder, setReturnDecisionOrder] = useState(null);
+  const [returnApproved, setReturnApproved] = useState(true);
+  const [returnAdminNotes, setReturnAdminNotes] = useState('');
+  const [returnDecisionLoading, setReturnDecisionLoading] = useState(false);
 
   useEffect(() => {
     dispatch(fetchAdminOrders());
@@ -74,6 +91,60 @@ export default function ManageOrders() {
     } catch (err) {
       setRefundError(err.response?.data?.message || err.message || 'Refund failed');
     } finally { setRefundLoading(false); }
+  };
+
+  const handleOpenTrackingModal = (order) => {
+    setTrackingModalOrder(order);
+    setCourierName(order.courierName || 'BlueDart');
+    setTrackingNumber(order.trackingNumber || '');
+    setTrackingUrl(order.trackingUrl || '');
+  };
+
+  const handleSaveTracking = async (e) => {
+    e.preventDefault();
+    if (!trackingModalOrder) return;
+    if (!trackingNumber.trim()) {
+      alert('Tracking number is required');
+      return;
+    }
+    try {
+      setTrackingLoading(true);
+      await api.put(`/admin/orders/${trackingModalOrder.id}/shipment`, {
+        courierName: courierName.trim(),
+        trackingNumber: trackingNumber.trim(),
+        trackingUrl: trackingUrl.trim() || undefined
+      });
+      setTrackingModalOrder(null);
+      dispatch(fetchAdminOrders());
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to update tracking');
+    } finally {
+      setTrackingLoading(false);
+    }
+  };
+
+  const handleOpenReturnDecision = (order) => {
+    setReturnDecisionOrder(order);
+    setReturnApproved(true);
+    setReturnAdminNotes('');
+  };
+
+  const handleSaveReturnDecision = async (e) => {
+    e.preventDefault();
+    if (!returnDecisionOrder) return;
+    try {
+      setReturnDecisionLoading(true);
+      await api.post(`/admin/orders/${returnDecisionOrder.id}/return-decision`, {
+        approved: returnApproved,
+        adminNotes: returnAdminNotes.trim() || undefined
+      });
+      setReturnDecisionOrder(null);
+      dispatch(fetchAdminOrders());
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to record return decision');
+    } finally {
+      setReturnDecisionLoading(false);
+    }
   };
 
   const formatCurrency = (val) => {
@@ -219,12 +290,29 @@ export default function ManageOrders() {
                       )}
                     </td>
                     <td className="px-6 py-4">
-                      <button
-                        onClick={() => setSelectedOrder(o)}
-                        className="inline-flex items-center gap-1 px-3 py-1 bg-white border border-border hover:bg-cream-dark/10 rounded-xl text-xs font-semibold cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" /> Details
-                      </button>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          onClick={() => setSelectedOrder(o)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-border hover:bg-cream-dark/10 rounded-xl text-xs font-semibold cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" /> Details
+                        </button>
+                        <button
+                          onClick={() => handleOpenTrackingModal(o)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-blue-200 text-blue-700 hover:bg-blue-50 rounded-xl text-xs font-semibold cursor-pointer"
+                          title="Update Tracking Info"
+                        >
+                          <Truck className="w-3.5 h-3.5" /> {o.trackingNumber ? 'Tracking' : '+ Tracking'}
+                        </button>
+                        {o.returnStatus === 'REQUESTED' && (
+                          <button
+                            onClick={() => handleOpenReturnDecision(o)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 border border-amber-300 text-amber-800 hover:bg-amber-100 rounded-xl text-xs font-bold animate-pulse cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" /> Review Return
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -409,6 +497,196 @@ export default function ManageOrders() {
                 Close
               </button>
             </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* ── SHIPMENT TRACKING MODAL ── */}
+      {trackingModalOrder && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-fade-in">
+            
+            {/* Header */}
+            <div className="bg-[#3A1028] text-white px-6 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Truck className="w-5 h-5 text-[#C9A227]" />
+                <div>
+                  <h3 className="font-serif font-bold text-sm text-[#C9A227]">Shipment & Tracking</h3>
+                  <p className="text-[10px] text-white/70">Order #SK-2026-{trackingModalOrder.id}</p>
+                </div>
+              </div>
+              <button onClick={() => setTrackingModalOrder(null)} className="p-1 text-white/60 hover:text-white rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Form */}
+            <form onSubmit={handleSaveTracking} className="p-6 space-y-4">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-bold uppercase text-text-muted">Courier Partner <span className="text-red-500">*</span></label>
+                <select
+                  value={courierName}
+                  onChange={(e) => setCourierName(e.target.value)}
+                  className="w-full bg-[#FAF8F5] border border-border focus:border-[#C9A227] rounded-xl px-3 py-2 text-xs font-semibold text-text-primary outline-none"
+                  required
+                >
+                  <option value="BlueDart">BlueDart</option>
+                  <option value="Delhivery">Delhivery</option>
+                  <option value="DTDC">DTDC</option>
+                  <option value="India Post">India Post</option>
+                  <option value="Shadowfax">Shadowfax</option>
+                  <option value="DHL Express">DHL Express</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-bold uppercase text-text-muted">AWB / Tracking Number <span className="text-red-500">*</span></label>
+                <input
+                  type="text"
+                  placeholder="e.g. BD-98231029"
+                  value={trackingNumber}
+                  onChange={(e) => setTrackingNumber(e.target.value)}
+                  className="w-full bg-[#FAF8F5] border border-border focus:border-[#C9A227] rounded-xl px-3 py-2 text-xs font-mono text-text-primary outline-none"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-bold uppercase text-text-muted">Public Tracking URL (Optional)</label>
+                <input
+                  type="url"
+                  placeholder="https://www.bluedart.com/track/..."
+                  value={trackingUrl}
+                  onChange={(e) => setTrackingUrl(e.target.value)}
+                  className="w-full bg-[#FAF8F5] border border-border focus:border-[#C9A227] rounded-xl px-3 py-2 text-xs text-text-primary outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setTrackingModalOrder(null)}
+                  className="px-4 py-2 border border-border hover:bg-gray-50 rounded-xl text-xs font-bold text-text-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={trackingLoading}
+                  className="px-5 py-2 bg-[#3A1028] hover:bg-[#2C0F1F] text-gold font-bold rounded-xl text-xs shadow-md transition disabled:opacity-50 inline-flex items-center gap-1.5"
+                >
+                  {trackingLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Truck className="w-3.5 h-3.5" />}
+                  Save Tracking & Dispatch
+                </button>
+              </div>
+            </form>
+
+          </div>
+        </div>
+      )}
+
+      {/* ── RETURN DECISION MODAL ── */}
+      {returnDecisionOrder && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-fade-in">
+            
+            {/* Header */}
+            <div className="bg-[#3A1028] text-white px-6 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <RotateCcw className="w-5 h-5 text-[#C9A227]" />
+                <div>
+                  <h3 className="font-serif font-bold text-sm text-[#C9A227]">Review Customer Return Request</h3>
+                  <p className="text-[10px] text-white/70">Order #SK-2026-{returnDecisionOrder.id}</p>
+                </div>
+              </div>
+              <button onClick={() => setReturnDecisionOrder(null)} className="p-1 text-white/60 hover:text-white rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Request Details */}
+            <form onSubmit={handleSaveReturnDecision} className="p-6 space-y-4">
+              
+              <div className="bg-[#FAF8F5] border border-border rounded-xl p-3.5 space-y-2 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-text-muted uppercase font-bold">Return Reason:</span>
+                  <span className="font-bold text-[#3A1028]">{returnDecisionOrder.returnReason?.replace(/_/g, ' ')}</span>
+                </div>
+                {returnDecisionOrder.returnComment && (
+                  <div className="pt-1 border-t border-border">
+                    <span className="text-text-muted uppercase font-bold block mb-1">Customer Remarks:</span>
+                    <p className="text-text-secondary italic">"{returnDecisionOrder.returnComment}"</p>
+                  </div>
+                )}
+                {returnDecisionOrder.returnRequestedAt && (
+                  <div className="text-[10px] text-text-muted">
+                    Requested on: {formatDate(returnDecisionOrder.returnRequestedAt)}
+                  </div>
+                )}
+              </div>
+
+              {/* Decision Selector */}
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold uppercase text-text-muted">Decision</label>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setReturnApproved(true)}
+                    className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                      returnApproved
+                        ? 'bg-emerald-50 border-emerald-500 text-emerald-700 shadow-xs'
+                        : 'bg-white border-border text-text-secondary hover:bg-gray-50'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-4 h-4" /> Approve Return
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReturnApproved(false)}
+                    className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                      !returnApproved
+                        ? 'bg-rose-50 border-rose-500 text-rose-700 shadow-xs'
+                        : 'bg-white border-border text-text-secondary hover:bg-gray-50'
+                    }`}
+                  >
+                    <AlertTriangle className="w-4 h-4" /> Reject Return
+                  </button>
+                </div>
+              </div>
+
+              {/* Admin Notes */}
+              <div className="space-y-1">
+                <label className="block text-[11px] font-bold uppercase text-text-muted">Admin Instructions / Notes for Customer</label>
+                <textarea
+                  value={returnAdminNotes}
+                  onChange={(e) => setReturnAdminNotes(e.target.value)}
+                  placeholder={returnApproved ? "e.g. Courier partner BlueDart will pick up tomorrow between 10am-2pm." : "e.g. Returned item does not comply with 7-day unworn tag policy."}
+                  rows={3}
+                  className="w-full bg-[#FAF8F5] border border-border focus:border-[#C9A227] rounded-xl px-3 py-2 text-xs text-text-primary outline-none resize-none"
+                />
+              </div>
+
+              {/* Actions */}
+              <div className="flex justify-end gap-2 pt-3 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setReturnDecisionOrder(null)}
+                  className="px-4 py-2 border border-border hover:bg-gray-50 rounded-xl text-xs font-bold text-text-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={returnDecisionLoading}
+                  className="px-5 py-2 bg-[#3A1028] hover:bg-[#2C0F1F] text-gold font-bold rounded-xl text-xs shadow-md transition disabled:opacity-50 inline-flex items-center gap-1.5"
+                >
+                  {returnDecisionLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                  Submit Decision
+                </button>
+              </div>
+
+            </form>
 
           </div>
         </div>

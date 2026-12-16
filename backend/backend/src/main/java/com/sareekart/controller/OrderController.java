@@ -66,4 +66,14 @@ public class OrderController {
         OrderResponse order = orderService.cancelOrder(userDetails.getUsername(), id);
         return ResponseEntity.ok(ApiResponse.success("Order cancelled successfully", order));
     }
+
+    @PostMapping("/{id}/return")
+    @Operation(summary = "Request order return")
+    public ResponseEntity<ApiResponse<OrderResponse>> requestReturn(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @PathVariable Long id,
+            @Valid @RequestBody com.sareekart.dto.order.ReturnRequestPayload request) {
+        OrderResponse order = orderService.requestReturn(userDetails.getUsername(), id, request);
+        return ResponseEntity.ok(ApiResponse.success("Return request submitted successfully", order));
+    }
 }

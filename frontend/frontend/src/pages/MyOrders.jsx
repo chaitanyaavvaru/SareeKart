@@ -15,7 +15,12 @@ import {
   CheckCircle2,
   Heart,
   Printer,
-  X
+  X,
+  RotateCcw,
+  ExternalLink,
+  Copy,
+  Check,
+  ShieldCheck
 } from 'lucide-react';
 import { fetchUserOrders, cancelUserOrder } from '../redux/slices/orderSlice';
 import ProductCard from '../components/product/ProductCard';
@@ -32,6 +37,13 @@ export default function MyOrders() {
   const [wishlist, setWishlist] = useState([]);
   const [wishlistLoading, setWishlistLoading] = useState(false);
   const [invoiceOrder, setInvoiceOrder] = useState(null);
+
+  // Return Request Modal State
+  const [returnModalOrder, setReturnModalOrder] = useState(null);
+  const [returnReason, setReturnReason] = useState('COLOR_MISMATCH');
+  const [returnComment, setReturnComment] = useState('');
+  const [returnSubmitting, setReturnSubmitting] = useState(false);
+  const [copiedId, setCopiedId] = useState(null);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -76,6 +88,38 @@ export default function MyOrders() {
       } finally {
         setCancellingId(null);
       }
+    }
+  };
+
+  const handleCopyTracking = (orderId, trackingNumber) => {
+    navigator.clipboard.writeText(trackingNumber);
+    setCopiedId(orderId);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleOpenReturnModal = (order) => {
+    setReturnModalOrder(order);
+    setReturnReason('COLOR_MISMATCH');
+    setReturnComment('');
+  };
+
+  const handleSubmitReturn = async (e) => {
+    e.preventDefault();
+    if (!returnModalOrder) return;
+    try {
+      setReturnSubmitting(true);
+      const res = await api.post(`/orders/${returnModalOrder.id}/return`, {
+        reason: returnReason,
+        comment: returnComment.trim() || undefined
+      });
+      if (res.data?.success) {
+        setReturnModalOrder(null);
+        dispatch(fetchUserOrders());
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to submit return request. Please try again.');
+    } finally {
+      setReturnSubmitting(false);
     }
   };
 
@@ -268,6 +312,95 @@ export default function MyOrders() {
                     </div>
                   </div>
 
+                  {/* 4-Stage Shipment & Return Tracking Timeline */}
+                  {order.status === 'CANCELLED' ? (
+                    <div className="bg-red-50/70 border-b border-red-100 px-6 py-3 flex items-center gap-2 text-xs font-semibold text-red-700">
+                      <XCircle className="w-4 h-4 shrink-0" />
+                      <span>This order was cancelled on {formatDate(order.cancelledAt || order.updatedAt)}.</span>
+                    </div>
+                  ) : (
+                    <div className="bg-[#FAF8F5]/60 border-b border-[#F4F4F4] px-6 py-4">
+                      <div className="flex items-center justify-between relative max-w-2xl mx-auto">
+                        <div className="absolute top-1/2 left-0 right-0 h-0.5 bg-gray-200 -translate-y-1/2 z-0" />
+                        {[
+                          { label: 'Placed', date: order.createdAt, done: true },
+                          { label: 'Processing', date: null, done: ['PROCESSING', 'SHIPPED', 'DELIVERED'].includes(order.status) },
+                          { label: 'Dispatched', date: order.shippedAt, done: ['SHIPPED', 'DELIVERED'].includes(order.status) },
+                          { label: 'Delivered', date: order.deliveredAt, done: order.status === 'DELIVERED' }
+                        ].map((step, idx) => (
+                          <div key={idx} className="relative z-10 flex flex-col items-center">
+                            <div className={`w-7 h-7 rounded-full flex items-center justify-center border-2 transition-all ${
+                              step.done ? 'bg-[#3A1028] border-[#C9A227] text-white shadow-xs' : 'bg-white border-gray-300 text-gray-400'
+                            }`}>
+                              {step.done ? <Check className="w-3.5 h-3.5" /> : <span className="text-[10px] font-bold">{idx + 1}</span>}
+                            </div>
+                            <p className={`text-[11px] font-bold mt-1.5 ${step.done ? 'text-[#3A1028]' : 'text-text-muted'}`}>
+                              {step.label}
+                            </p>
+                            {step.date && (
+                              <span className="text-[9px] text-text-muted">{formatDate(step.date)}</span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Live Courier Details Card */}
+                      {order.courierName && order.trackingNumber && (
+                        <div className="mt-4 bg-white border border-[#C9A227]/30 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                          <div className="flex items-center gap-2">
+                            <div className="p-1.5 bg-[#FAF8F5] text-gold-dark rounded-lg">
+                              <Truck className="w-4 h-4" />
+                            </div>
+                            <div>
+                              <span className="font-bold text-text-primary">{order.courierName}</span>
+                              <span className="text-text-muted mx-2">•</span>
+                              <span className="text-text-secondary font-mono">AWB: {order.trackingNumber}</span>
+                            </div>
+                            <button
+                              onClick={() => handleCopyTracking(order.id, order.trackingNumber)}
+                              className="p-1 text-text-muted hover:text-text-primary transition-colors cursor-pointer"
+                              title="Copy Tracking Number"
+                            >
+                              {copiedId === order.id ? <Check className="w-3.5 h-3.5 text-green-600" /> : <Copy className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                          {order.trackingUrl && (
+                            <a
+                              href={order.trackingUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 text-xs font-bold text-gold-dark hover:underline"
+                            >
+                              Live Courier Tracking <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Return Status Banner */}
+                      {order.returnStatus && order.returnStatus !== 'NONE' && (
+                        <div className={`mt-3 rounded-xl p-3 flex items-start gap-2.5 text-xs border ${
+                          order.returnStatus === 'REQUESTED' ? 'bg-amber-50 border-amber-200 text-amber-800' :
+                          order.returnStatus === 'APPROVED' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' :
+                          'bg-rose-50 border-rose-200 text-rose-800'
+                        }`}>
+                          <RotateCcw className="w-4 h-4 shrink-0 mt-0.5" />
+                          <div className="flex-1">
+                            <p className="font-bold">
+                              {order.returnStatus === 'REQUESTED' && 'Return Request Under Review'}
+                              {order.returnStatus === 'APPROVED' && 'Return Approved — Pickup Scheduled'}
+                              {order.returnStatus === 'REJECTED' && 'Return Request Declined'}
+                            </p>
+                            <p className="mt-0.5 text-[11px] opacity-90">
+                              Reason: {order.returnReason?.replace(/_/g, ' ')}
+                              {order.returnAdminNotes ? ` • Note: ${order.returnAdminNotes}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Order Body Grid */}
                   <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-8">
                     
@@ -320,23 +453,35 @@ export default function MyOrders() {
                         )}
                       </div>
 
-                      {isCancellable && (
-                        <button
-                          onClick={() => handleCancelOrder(order.id)}
-                          disabled={cancellingId === order.id}
-                          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-red-200 text-red-600 hover:bg-red-50 disabled:bg-gray-50 disabled:text-gray-400 disabled:border-gray-200 font-bold rounded-xl text-xs shadow-xs hover:shadow-md transition-all cursor-pointer"
-                        >
-                          {cancellingId === order.id ? (
-                            <>
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Cancelling...
-                            </>
-                          ) : (
-                            <>
-                              <Trash2 className="w-3.5 h-3.5" /> Cancel Order
-                            </>
-                          )}
-                        </button>
-                      )}
+                      <div className="space-y-2">
+                        {/* 7-Day Return Request Button */}
+                        {order.status === 'DELIVERED' && (!order.returnStatus || order.returnStatus === 'NONE') && (
+                          <button
+                            onClick={() => handleOpenReturnModal(order)}
+                            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#FAF8F5] border border-[#C9A227]/40 hover:border-[#C9A227] text-maroon hover:bg-white font-bold rounded-xl text-xs shadow-xs hover:shadow-md transition-all cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5 text-[#C9A227]" /> Request Return / Exchange
+                          </button>
+                        )}
+
+                        {isCancellable && (
+                          <button
+                            onClick={() => handleCancelOrder(order.id)}
+                            disabled={cancellingId === order.id}
+                            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-red-200 text-red-600 hover:bg-red-50 disabled:bg-gray-50 disabled:text-gray-400 disabled:border-gray-200 font-bold rounded-xl text-xs shadow-xs hover:shadow-md transition-all cursor-pointer"
+                          >
+                            {cancellingId === order.id ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Cancelling...
+                              </>
+                            ) : (
+                              <>
+                                <Trash2 className="w-3.5 h-3.5" /> Cancel Order
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                   </div>
@@ -507,6 +652,108 @@ export default function MyOrders() {
               }
             `}} />
             
+          </div>
+        </div>
+      )}
+
+      {/* Return Request Modal */}
+      {returnModalOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
+          <div className="bg-white rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl relative">
+            
+            {/* Header */}
+            <div className="bg-[#3A1028] text-white px-6 py-5 flex items-center justify-between border-b border-[#C9A227]/30">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-[#C9A227]/20 rounded-xl text-[#C9A227]">
+                  <RotateCcw className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-serif font-bold text-base text-[#C9A227]">Request Return / Exchange</h3>
+                  <p className="text-[11px] text-white/70">Order #SK-2026-{returnModalOrder.id}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setReturnModalOrder(null)}
+                className="p-1 text-white/60 hover:text-white rounded-xl transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Form */}
+            <form onSubmit={handleSubmitReturn} className="p-6 space-y-5">
+              
+              <div className="bg-[#FAF8F5] border border-[#C9A227]/20 rounded-2xl p-3.5 flex items-start gap-3">
+                <ShieldCheck className="w-5 h-5 text-gold-dark shrink-0 mt-0.5" />
+                <div className="text-xs">
+                  <p className="font-bold text-[#3A1028]">7-Day SareeKart Return Policy</p>
+                  <p className="text-text-secondary mt-0.5">
+                    Artisanal sarees must remain unworn, unwashed, with authentic silk tags intact. Complimentary courier pickup will be arranged upon approval.
+                  </p>
+                </div>
+              </div>
+
+              {/* Reason Selector */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-text-primary uppercase tracking-wider">
+                  Reason for Return <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={returnReason}
+                  onChange={(e) => setReturnReason(e.target.value)}
+                  className="w-full bg-[#FAF8F5] border border-[#F4F4F4] focus:border-[#C9A227] rounded-xl px-4 py-2.5 text-xs font-semibold text-text-primary outline-none cursor-pointer"
+                  required
+                >
+                  <option value="COLOR_MISMATCH">Color / Shade Mismatch with Studio Photo</option>
+                  <option value="DEFECTIVE_PRODUCT">Defective / Damaged Weave or Zari Work</option>
+                  <option value="FABRIC_QUALITY">Fabric Quality Discrepancy</option>
+                  <option value="WRONG_ITEM_SENT">Wrong Saree / Item Delivered</option>
+                  <option value="SIZE_FIT_ISSUE">Saree Length or Blouse Piece Dimension Issue</option>
+                  <option value="OTHER">Other Reason</option>
+                </select>
+              </div>
+
+              {/* Remarks */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-text-primary uppercase tracking-wider">
+                  Additional Details / Feedback
+                </label>
+                <textarea
+                  value={returnComment}
+                  onChange={(e) => setReturnComment(e.target.value)}
+                  placeholder="Please describe any issues or notes for our weavers..."
+                  rows={3}
+                  maxLength={1000}
+                  className="w-full bg-[#FAF8F5] border border-[#F4F4F4] focus:border-[#C9A227] rounded-xl px-4 py-2.5 text-xs text-text-primary outline-none resize-none font-sans"
+                />
+              </div>
+
+              {/* Actions */}
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReturnModalOrder(null)}
+                  className="px-5 py-2.5 border border-[#F4F4F4] hover:bg-gray-50 text-text-secondary font-bold rounded-xl text-xs transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={returnSubmitting}
+                  className="px-6 py-2.5 bg-[#3A1028] hover:bg-[#2C0F1F] text-white font-bold rounded-xl text-xs shadow-md transition disabled:opacity-50 cursor-pointer inline-flex items-center gap-2"
+                >
+                  {returnSubmitting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Submitting...
+                    </>
+                  ) : (
+                    'Submit Return Request'
+                  )}
+                </button>
+              </div>
+
+            </form>
+
           </div>
         </div>
       )}

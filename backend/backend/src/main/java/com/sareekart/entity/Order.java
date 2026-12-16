@@ -3,6 +3,7 @@ package com.sareekart.entity;
 import com.sareekart.entity.enums.OrderStatus;
 import com.sareekart.entity.enums.PaymentMethod;
 import com.sareekart.entity.enums.PaymentStatus;
+import com.sareekart.entity.enums.ReturnStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -119,6 +120,39 @@ public class Order extends BaseEntity {
     @Column(name = "inventory_restocked", nullable = false)
     private Boolean inventoryRestocked = false;
 
+    @Size(max = 100)
+    @Column(name = "courier_name", length = 100)
+    private String courierName;
+
+    @Size(max = 100)
+    @Column(name = "tracking_number", length = 100)
+    private String trackingNumber;
+
+    @Size(max = 500)
+    @Column(name = "tracking_url", length = 500)
+    private String trackingUrl;
+
+    @NotNull
+    @Enumerated(EnumType.STRING)
+    @Column(name = "return_status", nullable = false, length = 30)
+    private ReturnStatus returnStatus = ReturnStatus.NONE;
+
+    @Size(max = 100)
+    @Column(name = "return_reason", length = 100)
+    private String returnReason;
+
+    @Column(name = "return_comment", columnDefinition = "TEXT")
+    private String returnComment;
+
+    @Column(name = "return_requested_at")
+    private java.time.LocalDateTime returnRequestedAt;
+
+    @Column(name = "return_resolved_at")
+    private java.time.LocalDateTime returnResolvedAt;
+
+    @Column(name = "return_admin_notes", columnDefinition = "TEXT")
+    private String returnAdminNotes;
+
     @OneToMany(mappedBy = "order", fetch = FetchType.LAZY, cascade = jakarta.persistence.CascadeType.ALL, orphanRemoval = true)
     @ToString.Exclude
     private List<OrderItem> items = new ArrayList<>();
@@ -142,5 +176,12 @@ public class Order extends BaseEntity {
 
     public boolean canDeliver() {
         return status == OrderStatus.SHIPPED;
+    }
+
+    public boolean canRequestReturn() {
+        if (status != OrderStatus.DELIVERED) return false;
+        if (returnStatus != ReturnStatus.NONE) return false;
+        if (deliveredAt == null) return true;
+        return deliveredAt.isAfter(java.time.LocalDateTime.now().minusDays(7));
     }
 }

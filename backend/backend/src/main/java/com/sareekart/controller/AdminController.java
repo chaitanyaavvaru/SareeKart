@@ -99,6 +99,25 @@ public class AdminController {
             "Order status updated", orderService.updateOrderStatus(id, status)));
     }
 
+    @PutMapping("/orders/{id}/shipment")
+    @Operation(summary = "Update order shipment tracking information")
+    public ResponseEntity<ApiResponse<OrderResponse>> updateShipmentTracking(
+            @PathVariable Long id,
+            @Valid @RequestBody com.sareekart.dto.order.ShipmentTrackingRequest request) {
+        OrderResponse order = orderService.updateShipmentTracking(id, request);
+        return ResponseEntity.ok(ApiResponse.success("Shipment tracking updated successfully", order));
+    }
+
+    @PostMapping("/orders/{id}/return-decision")
+    @Operation(summary = "Approve or reject customer return request")
+    public ResponseEntity<ApiResponse<OrderResponse>> decideReturn(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails userDetails,
+            @Valid @RequestBody com.sareekart.dto.order.ReturnDecisionRequest request) {
+        OrderResponse order = orderService.decideReturn(id, request, userDetails.getUsername());
+        return ResponseEntity.ok(ApiResponse.success("Return decision recorded successfully", order));
+    }
+
     // ── Products ─────────────────────────────────────────────────────────────
 
     @PostMapping("/products")

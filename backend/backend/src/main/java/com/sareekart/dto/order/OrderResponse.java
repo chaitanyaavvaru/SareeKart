@@ -6,6 +6,7 @@ import com.sareekart.entity.Refund;
 import com.sareekart.entity.enums.OrderStatus;
 import com.sareekart.entity.enums.PaymentMethod;
 import com.sareekart.entity.enums.PaymentStatus;
+import com.sareekart.entity.enums.ReturnStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -40,6 +41,16 @@ public class OrderResponse {
     private List<OrderItemResponse> items;
     /** Customer-visible refund lines (no gateway/internal identifiers). */
     private List<RefundLine> refunds;
+    private String courierName;
+    private String trackingNumber;
+    private String trackingUrl;
+    private ReturnStatus returnStatus;
+    private String returnReason;
+    private String returnComment;
+    private LocalDateTime returnRequestedAt;
+    private LocalDateTime returnResolvedAt;
+    private String returnAdminNotes;
+    private Boolean canReturn;
     private LocalDateTime shippedAt;
     private LocalDateTime deliveredAt;
     private LocalDateTime cancelledAt;
@@ -77,6 +88,16 @@ public class OrderResponse {
                 : order.getRefunds().stream()
                     .map(RefundLine::from)
                     .collect(Collectors.toList()))
+            .courierName(order.getCourierName())
+            .trackingNumber(order.getTrackingNumber())
+            .trackingUrl(order.getTrackingUrl())
+            .returnStatus(order.getReturnStatus())
+            .returnReason(order.getReturnReason())
+            .returnComment(order.getReturnComment())
+            .returnRequestedAt(order.getReturnRequestedAt())
+            .returnResolvedAt(order.getReturnResolvedAt())
+            .returnAdminNotes(order.getReturnAdminNotes())
+            .canReturn(order.canRequestReturn())
             .shippedAt(order.getShippedAt())
             .deliveredAt(order.getDeliveredAt())
             .cancelledAt(order.getCancelledAt())

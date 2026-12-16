@@ -3,6 +3,9 @@ package com.sareekart.service;
 import com.sareekart.dto.order.AddressSnapshot;
 import com.sareekart.dto.order.OrderRequest;
 import com.sareekart.dto.order.OrderResponse;
+import com.sareekart.dto.order.ReturnDecisionRequest;
+import com.sareekart.dto.order.ReturnRequestPayload;
+import com.sareekart.dto.order.ShipmentTrackingRequest;
 import com.sareekart.entity.Address;
 import com.sareekart.entity.CartItem;
 import com.sareekart.entity.Order;
@@ -15,6 +18,7 @@ import com.sareekart.entity.User;
 import com.sareekart.entity.enums.OrderStatus;
 import com.sareekart.entity.enums.PaymentMethod;
 import com.sareekart.entity.enums.PaymentStatus;
+import com.sareekart.entity.enums.ReturnStatus;
 import com.sareekart.exception.BadRequestException;
 import com.sareekart.exception.ResourceNotFoundException;
 import com.sareekart.repository.AddressRepository;
@@ -283,6 +287,76 @@ public class OrderService {
 
         order = orderRepository.save(order);
         log.info("Updated order status: {} from {} to {}", order.getOrderNumber(), oldStatus, status);
+        return OrderResponse.from(order);
+    }
+
+    @Transactional
+    public OrderResponse updateShipmentTracking(Long orderId, ShipmentTrackingRequest request) {
+        Order order = orderRepository.findById(orderId)
+            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
+
+        order.setCourierName(request.getCourierName() != null ? request.getCourierName().trim() : null);
+        order.setTrackingNumber(request.getTrackingNumber() != null ? request.getTrackingNumber().trim() : null);
+        order.setTrackingUrl(request.getTrackingUrl() != null ? request.getTrackingUrl().trim() : null);
+
+        if (order.getStatus() == OrderStatus.PROCESSING || order.getStatus() == OrderStatus.PENDING) {
+            order.setStatus(OrderStatus.SHIPPED);
+        }
+        if (order.getShippedAt() == null) {
+            order.setShippedAt(LocalDateTime.now());
+        }
+
+        order = orderRepository.save(order);
+        log.info("Updated shipment tracking for order {}: courier={}, trackingNumber={}",
+                order.getOrderNumber(), order.getCourierName(), order.getTrackingNumber());
+        return OrderResponse.from(order);
+    }
+
+    @Transactional
+    public OrderResponse requestReturn(String userEmail, Long orderId, ReturnRequestPayload request) {
+        User user = userRepository.findByEmail(userEmail)
+            .orElseThrow(() -> new ResourceNotFoundException("User", "email", userEmail));
+
+        Order order = orderRepository.findById(orderId)
+            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
+
+        if (!order.getUser().getId().equals(user.getId())) {
+            throw new BadRequestException("Order does not belong to user");
+        }
+
+        if (!order.canRequestReturn()) {
+            throw new BadRequestException("Order is not eligible for return. Sarees can only be returned within 7 days of delivery.");
+        }
+
+        order.setReturnStatus(ReturnStatus.REQUESTED);
+        order.setReturnReason(request.getReason() != null ? request.getReason().trim() : "OTHER");
+        order.setReturnComment(request.getComment() != null ? request.getComment().trim() : null);
+        order.setReturnRequestedAt(LocalDateTime.now());
+
+        order = orderRepository.save(order);
+        log.info("Return requested for order {} by user {}: reason={}", order.getOrderNumber(), userEmail, order.getReturnReason());
+        return OrderResponse.from(order);
+    }
+
+    @Transactional
+    public OrderResponse decideReturn(Long orderId, ReturnDecisionRequest request, String adminEmail) {
+        Order order = orderRepository.findById(orderId)
+            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
+
+        if (order.getReturnStatus() != ReturnStatus.REQUESTED) {
+            throw new BadRequestException("Order does not have a pending return request");
+        }
+
+        if (Boolean.TRUE.equals(request.getApproved())) {
+            order.setReturnStatus(ReturnStatus.APPROVED);
+        } else {
+            order.setReturnStatus(ReturnStatus.REJECTED);
+        }
+        order.setReturnResolvedAt(LocalDateTime.now());
+        order.setReturnAdminNotes(request.getAdminNotes() != null ? request.getAdminNotes().trim() : null);
+
+        order = orderRepository.save(order);
+        log.info("Admin {} decided return for order {}: status={}", adminEmail, order.getOrderNumber(), order.getReturnStatus());
         return OrderResponse.from(order);
     }
 
