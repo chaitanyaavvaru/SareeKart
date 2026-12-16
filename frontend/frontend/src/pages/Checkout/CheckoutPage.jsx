@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { 
@@ -49,6 +49,7 @@ export default function CheckoutPage() {
   const [step, setStep] = useState('syncing');
   const [syncError, setSyncError] = useState(null);
   const [retryCount, setRetryCount] = useState(0);
+  const hasSyncedRef = useRef(false);
   
   // Address Book States
   const [savedAddresses, setSavedAddresses] = useState([]);
@@ -142,6 +143,9 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (step !== 'syncing' || hasSyncedRef.current) return;
+    hasSyncedRef.current = true;
+
     const syncCartWithDatabase = async () => {
       try {
         setSyncError(null);
@@ -158,6 +162,7 @@ export default function CheckoutPage() {
         trackAnalytics('checkout_sync_success', { itemCount: items.length });
         setStep('address');
       } catch (err) {
+        hasSyncedRef.current = false;
         console.error('Cart synchronization failed:', err);
         const msg = err.response?.data?.message || 'Could not synchronize your cart with the server. Please reload and try again.';
         setSyncError(msg);
@@ -177,6 +182,15 @@ export default function CheckoutPage() {
     setCity(addr.city || '');
     setStateName(addr.state || '');
     setPincode(addr.pincode || '');
+  };
+
+  const restoreSavedAddressMode = () => {
+    setAddressMode('saved');
+    const addr = savedAddresses.find(a => a.id === selectedAddressId) || savedAddresses[0];
+    if (addr) {
+      setSelectedAddressId(addr.id);
+      populateFromAddress(addr);
+    }
   };
 
   useEffect(() => {
@@ -600,14 +614,7 @@ export default function CheckoutPage() {
                     <div className="flex items-center gap-2 bg-[#FAF8F5] p-1 rounded-xl border border-[#E6DFD3]">
                       <button
                         type="button"
-                        onClick={() => {
-                          setAddressMode('saved');
-                          const addr = savedAddresses.find(a => a.id === selectedAddressId) || savedAddresses[0];
-                          if (addr) {
-                            setSelectedAddressId(addr.id);
-                            populateFromAddress(addr);
-                          }
-                        }}
+                        onClick={restoreSavedAddressMode}
                         className={`px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
                           addressMode === 'saved'
                             ? 'bg-[#2B0F1E] text-white shadow-xs'
@@ -853,7 +860,7 @@ export default function CheckoutPage() {
                       {savedAddresses.length > 0 ? (
                         <button
                           type="button"
-                          onClick={() => setAddressMode('saved')}
+                          onClick={restoreSavedAddressMode}
                           className="text-xs font-bold text-text-secondary hover:text-[#2B0F1E] transition cursor-pointer"
                         >
                           &larr; Back to saved addresses
@@ -1013,13 +1020,13 @@ export default function CheckoutPage() {
                   {appliedCoupon.validUntil && <p className="text-[10px] text-green-700/60 text-left">Expires {new Date(appliedCoupon.validUntil).toLocaleDateString('en-IN')}</p>}
                 </div>
               ) : (
-                <form onSubmit={handleApplyCoupon} className="flex gap-2">
+                <form onSubmit={handleApplyCoupon} noValidate className="flex gap-2">
                   <input 
                     type="text" 
                     value={couponInput}
                     onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); if (couponError) setCouponError(null); }}
                     placeholder="e.g. WELCOME10"
-                    pattern="^[A-Z0-9_-]+$"
+                    pattern={"^[A-Z0-9_\\-]+$"}
                     maxLength={50}
                     className="flex-grow bg-white border border-[#E6DFD3] focus:border-[#C89B3C] rounded-xl px-4 h-[44px] text-xs outline-none uppercase font-bold"
                   />

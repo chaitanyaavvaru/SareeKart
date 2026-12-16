@@ -78,7 +78,9 @@ export default function ProductDetailPage() {
           try {
             const wishRes = await api.get('/wishlist');
             if (wishRes.data?.success) {
-              const inWishlist = (wishRes.data.data || []).some(w => w.id === prod.id);
+              const rawList = wishRes.data.data?.items ?? wishRes.data.data ?? [];
+              const wishItems = Array.isArray(rawList) ? rawList : [];
+              const inWishlist = wishItems.some(w => (w.product?.id ?? w.id) === prod.id);
               setIsWishlisted(inWishlist);
             }
           } catch (e) {
