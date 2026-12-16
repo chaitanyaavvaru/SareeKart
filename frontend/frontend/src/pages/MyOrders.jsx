@@ -60,7 +60,8 @@ export default function MyOrders() {
           setWishlistLoading(true);
           const res = await api.get('/wishlist');
           if (res.data?.success) {
-            setWishlist(res.data.data || []);
+            const rawList = res.data.data?.items ?? res.data.data ?? [];
+            setWishlist(Array.isArray(rawList) ? rawList : []);
           }
         } catch (e) {
           console.error("Failed to load wishlist", e);
