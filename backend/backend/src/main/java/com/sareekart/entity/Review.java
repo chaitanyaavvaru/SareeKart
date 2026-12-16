@@ -24,7 +24,7 @@ import lombok.ToString;
 @ToString(callSuper = true)
 @Entity
 @Table(name = "reviews", uniqueConstraints = {
-    @UniqueConstraint(name = "uk_review_user_product_order", columnNames = {"user_id", "product_id", "order_id"})
+    @UniqueConstraint(name = "uk_review_user_product", columnNames = {"user_id", "product_id"})
 })
 public class Review extends BaseEntity {
 
@@ -40,9 +40,8 @@ public class Review extends BaseEntity {
     @ToString.Exclude
     private Product product;
 
-    @NotNull
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "order_id", nullable = false)
+    @JoinColumn(name = "order_id", nullable = true)
     @ToString.Exclude
     private Order order;
 
@@ -62,5 +61,5 @@ public class Review extends BaseEntity {
     private Boolean verifiedPurchase = false;
 
     @Column(name = "approved", nullable = false)
-    private Boolean approved = false;
+    private Boolean approved = true;
 }

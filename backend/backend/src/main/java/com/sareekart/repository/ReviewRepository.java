@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -16,7 +17,11 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
 
     Page<Review> findByProductIdAndApprovedTrue(Long productId, Pageable pageable);
 
+    Optional<Review> findByUserIdAndProductId(Long userId, Long productId);
+
     Optional<Review> findByUserIdAndProductIdAndOrderId(Long userId, Long productId, Long orderId);
+
+    boolean existsByUserIdAndProductId(Long userId, Long productId);
 
     List<Review> findByUserIdOrderByCreatedAtDesc(Long userId);
 
@@ -24,4 +29,7 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
 
     @Query("SELECT AVG(r.rating) FROM Review r WHERE r.product.id = :productId AND r.approved = true")
     Double averageRatingByProductId(@Param("productId") Long productId);
+
+    @Query("SELECT r.rating, COUNT(r) FROM Review r WHERE r.product.id = :productId AND r.approved = true GROUP BY r.rating")
+    List<Object[]> countReviewsByRatingGrouped(@Param("productId") Long productId);
 }

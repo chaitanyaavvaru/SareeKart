@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { ShoppingCart, Heart, ShieldCheck, Truck, RefreshCcw, Star, ChevronRight } from 'lucide-react';
+import { ShoppingCart, Heart, ShieldCheck, Truck, RefreshCcw, Star, ChevronRight, Trash2 } from 'lucide-react';
 import { addToCart } from '../../redux/slices/cartSlice';
 import productService from '../../services/productService';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
@@ -23,7 +23,9 @@ export default function ProductDetailPage() {
 
   // Reviews States
   const [reviews, setReviews] = useState([]);
+  const [ratingSummary, setRatingSummary] = useState(null);
   const [reviewRating, setReviewRating] = useState(5);
+  const [reviewTitle, setReviewTitle] = useState('');
   const [reviewComment, setReviewComment] = useState('');
   const [reviewError, setReviewError] = useState(null);
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
@@ -32,9 +34,11 @@ export default function ProductDetailPage() {
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [wishlistLoading, setWishlistLoading] = useState(false);
 
-  const averageRating = reviews.length > 0
-    ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
-    : '4.8';
+  const averageRating = ratingSummary?.totalReviews > 0
+    ? ratingSummary.averageRating.toFixed(1)
+    : (reviews.length > 0
+        ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
+        : '4.8');
 
   useEffect(() => {
     const loadProductData = async () => {
@@ -53,11 +57,17 @@ export default function ProductDetailPage() {
           setActiveImage('https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=600');
         }
 
-        // Load reviews
+        // Load reviews and rating summary
         try {
-          const revRes = await api.get(`/products/${id}/reviews`);
+          const [revRes, sumRes] = await Promise.all([
+            api.get(`/products/${id}/reviews`),
+            api.get(`/products/${id}/reviews/summary`)
+          ]);
           if (revRes.data?.success) {
             setReviews(revRes.data.data || []);
+          }
+          if (sumRes.data?.success) {
+            setRatingSummary(sumRes.data.data);
           }
         } catch (e) {
           console.error("Error loading reviews", e);
@@ -167,17 +177,38 @@ export default function ProductDetailPage() {
       setReviewError(null);
       const res = await api.post(`/products/${product.id}/reviews`, {
         rating: reviewRating,
+        title: reviewTitle.trim() || undefined,
         comment: reviewComment
       });
       if (res.data?.success && res.data?.data) {
-        setReviews(prev => [res.data.data, ...prev]);
+        const newRev = res.data.data;
+        setReviews(prev => [newRev, ...prev.filter(r => r.id !== newRev.id)]);
         setReviewComment('');
+        setReviewTitle('');
         setReviewRating(5);
+        try {
+          const sumRes = await api.get(`/products/${product.id}/reviews/summary`);
+          if (sumRes.data?.success) setRatingSummary(sumRes.data.data);
+        } catch { /* ignore */ }
       }
     } catch (err) {
       setReviewError(err.response?.data?.message || "Failed to submit review.");
     } finally {
       setReviewSubmitting(false);
+    }
+  };
+
+  const handleDeleteReview = async (reviewId) => {
+    if (!window.confirm("Are you sure you want to remove this review?")) return;
+    try {
+      await api.delete(`/reviews/${reviewId}`);
+      setReviews(prev => prev.filter(r => r.id !== reviewId));
+      try {
+        const sumRes = await api.get(`/products/${product.id}/reviews/summary`);
+        if (sumRes.data?.success) setRatingSummary(sumRes.data.data);
+      } catch { /* ignore */ }
+    } catch (err) {
+      alert(err.response?.data?.message || "Failed to delete review.");
     }
   };
 
@@ -353,28 +384,96 @@ export default function ProductDetailPage() {
           
           {/* Reviews List Column */}
           <div className="lg:col-span-7 space-y-6">
-            <h2 className="text-2xl font-bold font-serif text-[#3A1028] mb-6">Customer Appreciations ({reviews.length})</h2>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#F4F4F4] pb-4">
+              <div>
+                <h2 className="text-2xl font-bold font-serif text-[#3A1028]">Customer Appreciations ({reviews.length})</h2>
+                <p className="text-xs text-text-secondary mt-0.5">Verified feedback from genuine patrons and handloom enthusiasts.</p>
+              </div>
+              {ratingSummary && ratingSummary.totalReviews > 0 && (
+                <div className="flex items-center gap-3 bg-[#FAF8F5] border border-[#F4F4F4] px-3.5 py-2 rounded-xl">
+                  <div className="text-2xl font-serif font-extrabold text-[#3A1028]">
+                    {ratingSummary.averageRating.toFixed(1)}
+                  </div>
+                  <div className="text-[11px] text-text-secondary leading-tight">
+                    <div className="flex items-center gap-0.5 text-[#C9A227]">
+                      {[...Array(5)].map((_, i) => (
+                        <Star key={i} className={`w-3 h-3 ${i < Math.round(ratingSummary.averageRating) ? 'fill-current' : 'text-gray-200'}`} />
+                      ))}
+                    </div>
+                    <span className="text-[10px] text-text-muted">{ratingSummary.totalReviews} rating{ratingSummary.totalReviews > 1 ? 's' : ''}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Star Distribution Breakdown */}
+            {ratingSummary && ratingSummary.totalReviews > 0 && (
+              <div className="bg-white border border-[#F4F4F4] p-4 rounded-2xl space-y-2 shadow-xs">
+                {[5, 4, 3, 2, 1].map((star) => {
+                  const count = ratingSummary.distribution?.[star] || 0;
+                  const pct = ratingSummary.totalReviews > 0 ? (count / ratingSummary.totalReviews) * 100 : 0;
+                  return (
+                    <div key={star} className="flex items-center gap-3 text-xs">
+                      <span className="w-8 font-medium text-text-secondary flex items-center gap-0.5">{star} <Star className="w-3 h-3 fill-current text-[#C9A227]" /></span>
+                      <div className="flex-1 bg-[#FAF8F5] rounded-full h-2 overflow-hidden border border-[#F4F4F4]">
+                        <div className="bg-[#C9A227] h-full rounded-full transition-all duration-500" style={{ width: `${pct}%` }}></div>
+                      </div>
+                      <span className="w-6 text-[10px] text-text-muted text-right font-mono">{count}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             
             {reviews.length === 0 ? (
               <div className="p-8 bg-white border border-[#F4F4F4] text-center rounded-2xl text-text-secondary text-sm shadow-soft">
                 No reviews have been written for this masterpiece yet. Be the first to share your experience!
               </div>
             ) : (
-              <div className="space-y-6 max-h-[500px] overflow-y-auto pr-2">
-                {reviews.map((rev) => (
-                  <div key={rev.id} className="p-5 bg-white border border-[#F4F4F4] rounded-2xl space-y-3 shadow-soft">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-sm text-text-primary">{rev.userName}</span>
-                      <span className="text-[10px] text-text-muted">{new Date(rev.createdAt).toLocaleDateString('en-IN', {year: 'numeric', month: 'long', day: 'numeric'})}</span>
+              <div className="space-y-4 max-h-[550px] overflow-y-auto pr-1">
+                {reviews.map((rev) => {
+                  const canDelete = user && (user.id === rev.userId || user.roles?.includes('ROLE_ADMIN') || user.role === 'ADMIN');
+                  return (
+                    <div key={rev.id} className="p-5 bg-white border border-[#F4F4F4] rounded-2xl space-y-2.5 shadow-soft transition-all">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-sm text-text-primary">{rev.userName}</span>
+                            {rev.verifiedPurchase && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                                Verified Buyer
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1 text-[#C9A227]">
+                            {[...Array(5)].map((_, idx) => (
+                              <Star key={idx} className={`w-3.5 h-3.5 ${idx < rev.rating ? 'fill-current' : 'text-gray-200'}`} />
+                            ))}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] text-text-muted">
+                            {rev.createdAt ? new Date(rev.createdAt).toLocaleDateString('en-IN', {year: 'numeric', month: 'short', day: 'numeric'}) : ''}
+                          </span>
+                          {canDelete && (
+                            <button
+                              onClick={() => handleDeleteReview(rev.id)}
+                              title="Delete review"
+                              className="text-text-muted hover:text-red-600 transition p-1 rounded-md cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {rev.title && (
+                        <h4 className="text-xs sm:text-sm font-bold text-[#3A1028]">{rev.title}</h4>
+                      )}
+                      <p className="text-xs sm:text-sm text-text-secondary leading-relaxed italic">"{rev.comment}"</p>
                     </div>
-                    <div className="flex items-center gap-1 text-[#C9A227]">
-                      {[...Array(5)].map((_, idx) => (
-                        <Star key={idx} className={`w-3.5 h-3.5 ${idx < rev.rating ? 'fill-current' : 'text-gray-200'}`} />
-                      ))}
-                    </div>
-                    <p className="text-xs sm:text-sm text-text-secondary leading-relaxed italic">"{rev.comment}"</p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -402,12 +501,24 @@ export default function ProductDetailPage() {
                 </div>
 
                 <div>
+                  <label className="text-[10px] uppercase font-bold text-text-secondary block mb-1.5 tracking-wider">Headline / Title (Optional)</label>
+                  <input
+                    type="text"
+                    value={reviewTitle}
+                    onChange={(e) => setReviewTitle(e.target.value)}
+                    placeholder="e.g. Masterpiece drape, stunning sheen!"
+                    className="w-full bg-white border border-[#F4F4F4] focus:border-[#C9A227] rounded-xl p-3 text-xs sm:text-sm outline-none shadow-xs"
+                  />
+                </div>
+
+                <div>
                   <label className="text-[10px] uppercase font-bold text-text-secondary block mb-1.5 tracking-wider">Your Appreciation Review</label>
                   <textarea
                     value={reviewComment}
                     onChange={(e) => setReviewComment(e.target.value)}
                     placeholder="Tell us about the drape, the texture, or the colors..."
                     rows="4"
+                    required
                     className="w-full bg-white border border-[#F4F4F4] focus:border-[#C9A227] rounded-xl p-3.5 text-xs sm:text-sm outline-none resize-none shadow-xs"
                   />
                 </div>
