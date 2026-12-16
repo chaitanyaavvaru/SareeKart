@@ -82,6 +82,10 @@ public class SecurityConfig {
                 // Razorpay webhooks: public URL, authenticated by HMAC signature
                 // on the raw body inside PaymentService. MUST precede /payments/**.
                 .requestMatchers("/payments/webhook").permitAll()
+                // Trousseau: public share/vote endpoints; owned board ops require CUSTOMER
+                .requestMatchers(HttpMethod.GET, "/trousseau/share/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/trousseau/share/**").permitAll()
+                .requestMatchers("/trousseau/**").hasRole("CUSTOMER")
                 // Customer-only surfaces (admins are intentionally separated per requirements)
                 .requestMatchers("/cart/**").hasRole("CUSTOMER")
                 .requestMatchers("/orders/**").hasRole("CUSTOMER")

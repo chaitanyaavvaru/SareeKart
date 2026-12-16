@@ -13,6 +13,8 @@ import SilkLoader from '../components/common/SilkLoader';
 // Simple stub for my orders
 import MyOrders from '../pages/MyOrders';
 const WishlistPage = lazy(() => import('../pages/Wishlist/WishlistPage'));
+const TrousseauStudioPage = lazy(() => import('../pages/Trousseau/TrousseauStudioPage'));
+const TrousseauSharedViewPage = lazy(() => import('../pages/Trousseau/TrousseauSharedViewPage'));
 
 // Admin Pages – lazy for bundle split (Phase 12 polish)
 const AdminDashboard = lazy(() => import('../pages/Admin/AdminDashboard'));
@@ -40,8 +42,26 @@ export default function AppRouter() {
         <Route path="products/:id" element={<ProductDetailPage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
+        <Route 
+          path="trousseau/share/:token" 
+          element={
+            <Suspense fallback={<div className="min-h-[40vh] flex items-center justify-center"><SilkLoader /></div>}>
+              <TrousseauSharedViewPage />
+            </Suspense>
+          } 
+        />
         
         {/* Protected Customer Routes */}
+        <Route 
+          path="trousseau" 
+          element={
+            <ProtectedRoute>
+              <Suspense fallback={<div className="min-h-[40vh] flex items-center justify-center"><SilkLoader /></div>}>
+                <TrousseauStudioPage />
+              </Suspense>
+            </ProtectedRoute>
+          } 
+        />
         <Route 
           path="checkout" 
           element={

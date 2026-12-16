@@ -118,6 +118,11 @@ export default function Navbar() {
               Collection
               <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-[#C89B3C] transition-all group-hover:w-full" />
             </Link>
+
+            <Link to="/trousseau" className={navItemClass}>
+              Trousseau
+              <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-[#C89B3C] transition-all group-hover:w-full" />
+            </Link>
           </div>
 
           {/* Icons Right */}
@@ -160,6 +165,9 @@ export default function Navbar() {
                         Admin Panel
                       </Link>
                     )}
+                    <Link to="/trousseau" className="block px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-[#FAF8F5] hover:text-[#C89B3C] transition-colors">
+                      My Trousseau
+                    </Link>
                     <Link to="/orders" className="block px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-[#FAF8F5] hover:text-[#C89B3C] transition-colors">
                       My Orders
                     </Link>
@@ -217,6 +225,13 @@ export default function Navbar() {
               className="block px-3 py-2 rounded-lg text-sm font-semibold hover:bg-white/10"
             >
               Collection
+            </Link>
+            <Link 
+              to="/trousseau" 
+              onClick={() => setMobileMenuOpen(false)}
+              className="block px-3 py-2 rounded-lg text-sm font-semibold text-[#E8C872] hover:bg-white/10"
+            >
+              Bridal Trousseau
             </Link>
 
             {Object.keys(NAV_SECTIONS).map((section) => (
