@@ -1,6 +1,7 @@
 package com.sareekart.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sareekart.util.NullSafety;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -59,7 +60,9 @@ public class TrousseauSseService {
         List<SseEmitter> dead = new CopyOnWriteArrayList<>();
         for (SseEmitter emitter : boardEmitters) {
             try {
-                emitter.send(SseEmitter.event().name(eventName).data(data));
+                emitter.send(SseEmitter.event()
+                    .name(NullSafety.requireNonNull(eventName, "eventName"))
+                    .data(NullSafety.requirePresent(data, "SSE payload")));
             } catch (IOException e) {
                 dead.add(emitter);
             }

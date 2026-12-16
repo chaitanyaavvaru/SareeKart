@@ -6,6 +6,7 @@ import com.sareekart.entity.Category;
 import com.sareekart.exception.BadRequestException;
 import com.sareekart.exception.ResourceNotFoundException;
 import com.sareekart.repository.CategoryRepository;
+import com.sareekart.util.NullSafety;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -41,8 +42,9 @@ public class CategoryService {
 
     @Transactional(readOnly = true)
     public CategoryResponse getCategoryById(Long id) {
-        Category category = categoryRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("Category", "id", id));
+        Long nonNullId = NullSafety.requireNonNull(id, "id");
+        Category category = categoryRepository.findById(nonNullId)
+            .orElseThrow(() -> new ResourceNotFoundException("Category", "id", nonNullId));
         return CategoryResponse.from(category);
     }
 
@@ -72,9 +74,10 @@ public class CategoryService {
         category.setSortOrder(request.getSortOrder() != null ? request.getSortOrder() : 0);
         category.setActive(request.getActive() != null ? request.getActive() : true);
 
-        if (request.getParentId() != null) {
-            Category parent = categoryRepository.findById(request.getParentId())
-                .orElseThrow(() -> new ResourceNotFoundException("Parent category", "id", request.getParentId()));
+        Long parentId = request.getParentId();
+        if (parentId != null) {
+            Category parent = categoryRepository.findById(parentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Parent category", "id", parentId));
             category.setParent(parent);
         }
 
@@ -86,8 +89,9 @@ public class CategoryService {
 
     @Transactional
     public CategoryResponse updateCategory(Long id, CategoryRequest request) {
-        Category category = categoryRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("Category", "id", id));
+        Long nonNullId = NullSafety.requireNonNull(id, "id");
+        Category category = categoryRepository.findById(nonNullId)
+            .orElseThrow(() -> new ResourceNotFoundException("Category", "id", nonNullId));
 
         if (!category.getSlug().equals(request.getSlug()) && categoryRepository.existsBySlug(request.getSlug())) {
             throw new BadRequestException("Category with this slug already exists");
@@ -100,12 +104,13 @@ public class CategoryService {
         category.setSortOrder(request.getSortOrder());
         category.setActive(request.getActive());
 
-        if (request.getParentId() != null) {
-            if (request.getParentId().equals(id)) {
+        Long updateParentId = request.getParentId();
+        if (updateParentId != null) {
+            if (updateParentId.equals(nonNullId)) {
                 throw new BadRequestException("Category cannot be its own parent");
             }
-            Category parent = categoryRepository.findById(request.getParentId())
-                .orElseThrow(() -> new ResourceNotFoundException("Parent category", "id", request.getParentId()));
+            Category parent = categoryRepository.findById(updateParentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Parent category", "id", updateParentId));
             category.setParent(parent);
         } else {
             category.setParent(null);
@@ -119,8 +124,9 @@ public class CategoryService {
 
     @Transactional
     public void deleteCategory(Long id) {
-        Category category = categoryRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("Category", "id", id));
+        Long nonNullId = NullSafety.requireNonNull(id, "id");
+        Category category = categoryRepository.findById(nonNullId)
+            .orElseThrow(() -> new ResourceNotFoundException("Category", "id", nonNullId));
 
         if (category.getChildren() != null && !category.getChildren().isEmpty()) {
             throw new BadRequestException("Cannot delete category with subcategories");

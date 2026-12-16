@@ -8,11 +8,13 @@ import com.sareekart.entity.enums.OrderStatus;
 import com.sareekart.security.SignatureUtil;
 import com.sareekart.service.OrderSweeperService;
 import com.sareekart.service.PaymentService;
+import com.sareekart.util.NullSafety;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -22,6 +24,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -55,6 +58,8 @@ import static org.mockito.BDDMockito.given;
     })
 class OrderSweeperConcurrencyTest {
 
+    private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE =
+        new ParameterizedTypeReference<>() {};
     private static final String KEY_SECRET = "race-it-secret";
     private static final String CUSTOMER_EMAIL = "customer@sareekart.com";
     private static final int ORDERS = 10;
@@ -64,42 +69,47 @@ class OrderSweeperConcurrencyTest {
     @Autowired private PaymentService paymentService;
     @MockitoBean private RazorpayGateway razorpayGateway;
 
+    private static Map<?, ?> dataMap(ResponseEntity<Map<String, Object>> res) {
+        Map<String, Object> body = Objects.requireNonNull(res.getBody(), "Response body must not be null");
+        Object data = body.get("data");
+        assertThat(data).isInstanceOf(Map.class);
+        return (Map<?, ?>) data;
+    }
+
     @Test
     @DisplayName("sweeper ∥ verify: exactly one side wins per order, never both, never neither")
     void sweeperAndVerifyRace() throws Exception {
         // ── login once ──
         HttpHeaders jsonNoAuth = new HttpHeaders();
         jsonNoAuth.setContentType(MediaType.APPLICATION_JSON);
-        ResponseEntity<Map> login = rest.exchange("/auth/login", HttpMethod.POST,
-            new HttpEntity<>(Map.of("email", CUSTOMER_EMAIL, "password", "customer123"), jsonNoAuth), Map.class);
-        String token = ((Map<?, ?>) login.getBody().get("data")).get("token").toString();
+        ResponseEntity<Map<String, Object>> login = rest.exchange("/auth/login", HttpMethod.POST,
+            new HttpEntity<>(Map.of("email", CUSTOMER_EMAIL, "password", "customer123"), jsonNoAuth), MAP_TYPE);
+        String token = NullSafety.requirePresent(dataMap(login).get("token"), "token").toString();
         HttpHeaders authed = new HttpHeaders();
         authed.setContentType(MediaType.APPLICATION_JSON);
-        authed.setBearerAuth(token);
+        authed.setBearerAuth(NullSafety.requirePresent(token, "token"));
 
         // ── admin seeds one reusable product ──
-        ResponseEntity<Map> adminLogin = rest.exchange("/auth/login", HttpMethod.POST,
-            new HttpEntity<>(Map.of("email", "admin@sareekart.com", "password", "admin123"), jsonNoAuth), Map.class);
-        String adminToken = ((Map<?, ?>) adminLogin.getBody().get("data")).get("token").toString();
+        ResponseEntity<Map<String, Object>> adminLogin = rest.exchange("/auth/login", HttpMethod.POST,
+            new HttpEntity<>(Map.of("email", "admin@sareekart.com", "password", "admin123"), jsonNoAuth), MAP_TYPE);
+        String adminToken = NullSafety.requirePresent(dataMap(adminLogin).get("token"), "adminToken").toString();
         HttpHeaders adminAuth = new HttpHeaders();
         adminAuth.setContentType(MediaType.APPLICATION_JSON);
-        adminAuth.setBearerAuth(adminToken);
+        adminAuth.setBearerAuth(NullSafety.requirePresent(adminToken, "adminToken"));
 
-        ResponseEntity<Map> product = rest.exchange("/admin/products", HttpMethod.POST,
+        ResponseEntity<Map<String, Object>> product = rest.exchange("/admin/products", HttpMethod.POST,
             new HttpEntity<>(Map.of(
                 "name", "Race Saree " + System.nanoTime(),
                 "categoryId", 1, "basePrice", 1000,
                 "sku", "SK-RACE-" + System.nanoTime(),
                 "variants", List.of(Map.of("size", "Free", "color", "Slate", "stockQuantity", 500))
-            ), adminAuth), Map.class);
-        long pid = ((Number) ((Map<?, ?>) product.getBody().get("data")).get("id")).longValue();
+            ), adminAuth), MAP_TYPE);
+        long pid = ((Number) Objects.requireNonNull(dataMap(product).get("id"))).longValue();
 
         given(razorpayGateway.createOrder(anyString(), anyLong(), anyString()))
             .willAnswer(inv -> RazorpayOrderResponse.builder()
                 .id("order_race_" + System.nanoTime() + "_" + inv.getArgument(1))
                 .amount(inv.getArgument(1, Long.class)).build());
-
-        record Outcome(int swept, int verified) {}
 
         AtomicInteger verifyWins = new AtomicInteger();
         AtomicInteger sweepWins = new AtomicInteger();
@@ -108,19 +118,19 @@ class OrderSweeperConcurrencyTest {
         for (int i = 0; i < ORDERS; i++) {
             // ── seed stale order + gateway mint ──
             rest.exchange("/cart/items", HttpMethod.POST,
-                new HttpEntity<>(Map.of("productId", pid, "quantity", 1), authed), Map.class);
-            ResponseEntity<Map> orderRes = rest.exchange("/orders", HttpMethod.POST,
+                new HttpEntity<>(Map.of("productId", pid, "quantity", 1), authed), MAP_TYPE);
+            ResponseEntity<Map<String, Object>> orderRes = rest.exchange("/orders", HttpMethod.POST,
                 new HttpEntity<>(Map.of(
                     "shippingAddress", Map.of("fullName", "R", "phone", "9876543210",
                         "streetAddress", "1 Race St", "city", "Hyderabad",
                         "state", "Telangana", "pincode", "500001"),
-                    "paymentMethod", "RAZORPAY"), authed), Map.class);
-            long orderId = ((Number) ((Map<?, ?>) orderRes.getBody().get("data")).get("id")).longValue();
+                    "paymentMethod", "RAZORPAY"), authed), MAP_TYPE);
+            long orderId = ((Number) Objects.requireNonNull(dataMap(orderRes).get("id"))).longValue();
 
-            ResponseEntity<Map> co = rest.exchange("/payments/create-order/" + orderId,
-                HttpMethod.POST, new HttpEntity<>(authed), Map.class);
+            ResponseEntity<Map<String, Object>> co = rest.exchange("/payments/create-order/" + orderId,
+                HttpMethod.POST, new HttpEntity<>(authed), MAP_TYPE);
             assertThat(co.getStatusCode().value()).isEqualTo(200);
-            final String rzpOrderId = (String) ((Map<?, ?>) co.getBody().get("data")).get("razorpayOrderId");
+            final String rzpOrderId = (String) dataMap(co).get("razorpayOrderId");
 
             // Rewind so the sweeper treats this order as stale (45min > 30min cutoff).
             makeStaleViaJdbc(orderId);
@@ -176,9 +186,9 @@ class OrderSweeperConcurrencyTest {
             if (verified) verifyWins.incrementAndGet(); else sweepWins.incrementAndGet();
 
             // ── terminal state matches winner ──
-            ResponseEntity<Map> after = rest.exchange("/orders/" + orderId, HttpMethod.GET,
-                new HttpEntity<>(authed), Map.class);
-            String status = (String) ((Map<?, ?>) after.getBody().get("data")).get("status");
+            ResponseEntity<Map<String, Object>> after = rest.exchange("/orders/" + orderId, HttpMethod.GET,
+                new HttpEntity<>(authed), MAP_TYPE);
+            String status = (String) dataMap(after).get("status");
             if (verified) {
                 assertThat(status).isEqualTo("PROCESSING");
             } else {

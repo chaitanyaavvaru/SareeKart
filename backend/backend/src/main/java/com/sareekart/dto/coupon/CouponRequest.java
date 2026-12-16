@@ -50,5 +50,6 @@ public class CouponRequest {
 
     private Integer perUserUsageLimit;    // null = unlimited
 
+    @Builder.Default
     private Boolean active = true;
 }

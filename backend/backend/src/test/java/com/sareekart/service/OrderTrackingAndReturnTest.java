@@ -13,10 +13,8 @@ import com.sareekart.entity.enums.ReturnStatus;
 import com.sareekart.exception.BadRequestException;
 import com.sareekart.repository.AddressRepository;
 import com.sareekart.repository.CartItemRepository;
-import com.sareekart.repository.OrderItemRepository;
 import com.sareekart.repository.OrderRepository;
 import com.sareekart.repository.PaymentRepository;
-import com.sareekart.repository.ProductRepository;
 import com.sareekart.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -24,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.lang.NonNull;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -36,6 +35,12 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OrderTrackingAndReturnTest {
+
+    @SuppressWarnings("null")
+    @NonNull
+    private static Order anyOrder() {
+        return any(Order.class);
+    }
 
     @Mock private OrderRepository orderRepository;
     @Mock private CartItemRepository cartItemRepository;
@@ -82,7 +87,7 @@ class OrderTrackingAndReturnTest {
     @DisplayName("updateShipmentTracking sets courier info and moves order status to SHIPPED")
     void updateShipmentTracking_success() {
         when(orderRepository.findById(101L)).thenReturn(Optional.of(testOrder));
-        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orderRepository.save(anyOrder())).thenAnswer(inv -> inv.getArgument(0));
 
         ShipmentTrackingRequest req = ShipmentTrackingRequest.builder()
                 .courierName("BlueDart")
@@ -108,7 +113,7 @@ class OrderTrackingAndReturnTest {
 
         when(userRepository.findByEmail("customer@sareekart.com")).thenReturn(Optional.of(testUser));
         when(orderRepository.findById(101L)).thenReturn(Optional.of(testOrder));
-        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orderRepository.save(anyOrder())).thenAnswer(inv -> inv.getArgument(0));
 
         ReturnRequestPayload payload = ReturnRequestPayload.builder()
                 .reason("COLOR_MISMATCH")
@@ -166,7 +171,7 @@ class OrderTrackingAndReturnTest {
         testOrder.setReturnRequestedAt(LocalDateTime.now().minusHours(4));
 
         when(orderRepository.findById(101L)).thenReturn(Optional.of(testOrder));
-        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orderRepository.save(anyOrder())).thenAnswer(inv -> inv.getArgument(0));
 
         ReturnDecisionRequest decision = ReturnDecisionRequest.builder()
                 .approved(true)
@@ -187,7 +192,7 @@ class OrderTrackingAndReturnTest {
         testOrder.setReturnStatus(ReturnStatus.REQUESTED);
 
         when(orderRepository.findById(101L)).thenReturn(Optional.of(testOrder));
-        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orderRepository.save(anyOrder())).thenAnswer(inv -> inv.getArgument(0));
 
         ReturnDecisionRequest decision = ReturnDecisionRequest.builder()
                 .approved(false)

@@ -11,18 +11,23 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.lang.NonNull;
+import org.springframework.lang.Nullable;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -47,6 +52,8 @@ import static org.mockito.BDDMockito.given;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class OrderSweeperIntegrationTest {
 
+    private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE =
+        new ParameterizedTypeReference<>() {};
     private static final String KEY_SECRET = "sweep-it-secret";
     private static final String WEBHOOK_SECRET = "sweep-it-whsec";
     private static final String RUN = String.valueOf(System.nanoTime() % 1_000_000_000L);
@@ -59,15 +66,22 @@ class OrderSweeperIntegrationTest {
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
-    @SuppressWarnings("unchecked")
-    private String login(String email, String password) {
-        ResponseEntity<Map> res = rest.exchange("/auth/login", HttpMethod.POST,
-            new HttpEntity<>(Map.of("email", email, "password", password), json(null)), Map.class);
-        assertThat(res.getStatusCode().value()).isEqualTo(200);
-        return ((Map<?, ?>) res.getBody().get("data")).get("token").toString();
+    private static Map<String, Object> toStringKeyMap(Object raw) {
+        assertThat(raw).isInstanceOf(Map.class);
+        Map<?, ?> rawMap = (Map<?, ?>) raw;
+        Map<String, Object> result = new LinkedHashMap<>(rawMap.size());
+        rawMap.forEach((k, v) -> result.put(String.valueOf(k), v));
+        return result;
     }
 
-    private HttpHeaders json(String token) {
+    private String login(String email, String password) {
+        ResponseEntity<Map<String, Object>> res = rest.exchange("/auth/login", HttpMethod.POST,
+            new HttpEntity<>(Map.of("email", email, "password", password), json(null)), MAP_TYPE);
+        assertThat(res.getStatusCode().value()).isEqualTo(200);
+        return Objects.requireNonNull(dataOf(res).get("token")).toString();
+    }
+
+    private @NonNull HttpHeaders json(@Nullable String token) {
         HttpHeaders h = new HttpHeaders();
         h.setContentType(MediaType.APPLICATION_JSON);
         if (token != null && !token.isBlank()) h.setBearerAuth(token);
@@ -78,27 +92,27 @@ class OrderSweeperIntegrationTest {
         return new HttpEntity<>(payload, json(token));
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> dataOf(ResponseEntity<Map> res) {
+    private Map<String, Object> dataOf(ResponseEntity<Map<String, Object>> res) {
         assertThat(res.getStatusCode().value())
             .as(() -> String.valueOf(res.getBody())).isEqualTo(200);
-        return (Map<String, Object>) res.getBody().get("data");
+        Map<String, Object> body = Objects.requireNonNull(res.getBody(), "Response body must not be null");
+        return toStringKeyMap(body.get("data"));
     }
 
     /** Product + optional coupon + RAZORPAY/COD order; optionally rewind clock. */
     private long placeOrder(String tag, boolean makeStale, String couponCode, String method) {
-        ResponseEntity<Map> product = rest.exchange("/admin/products", HttpMethod.POST,
+        ResponseEntity<Map<String, Object>> product = rest.exchange("/admin/products", HttpMethod.POST,
             body(Map.of(
                 "name", "Sweep Saree " + tag,
                 "categoryId", 1, "basePrice", 1000,
                 "sku", "SK-SWEEP-" + tag,
                 "variants", List.of(Map.of("size", "Free", "color", "Onyx", "stockQuantity", 25))
-            ), adminToken), Map.class);
+            ), adminToken), MAP_TYPE);
         long pid = ((Number) dataOf(product).get("id")).longValue();
 
-        rest.exchange("/cart", HttpMethod.DELETE, new HttpEntity<>(json(customerToken)), Map.class);
+        rest.exchange("/cart", HttpMethod.DELETE, new HttpEntity<>(json(customerToken)), MAP_TYPE);
         rest.exchange("/cart/items", HttpMethod.POST,
-            body(Map.of("productId", pid, "quantity", 1), customerToken), Map.class);
+            body(Map.of("productId", pid, "quantity", 1), customerToken), MAP_TYPE);
 
         Map<String, Object> payload = new HashMap<>();
         payload.put("shippingAddress", Map.of("fullName", "SW", "phone", "9876543210",
@@ -107,8 +121,8 @@ class OrderSweeperIntegrationTest {
         payload.put("paymentMethod", method);
         if (couponCode != null) payload.put("couponCode", couponCode);
 
-        ResponseEntity<Map> order = rest.exchange("/orders", HttpMethod.POST,
-            body(payload, customerToken), Map.class);
+        ResponseEntity<Map<String, Object>> order = rest.exchange("/orders", HttpMethod.POST,
+            body(payload, customerToken), MAP_TYPE);
         long orderId = ((Number) dataOf(order).get("id")).longValue();
 
         if (makeStale) {
@@ -118,17 +132,17 @@ class OrderSweeperIntegrationTest {
     }
 
     private void seedCoupon(String code) {
-        ResponseEntity<Map> res = rest.exchange("/admin/coupons", HttpMethod.POST,
+        ResponseEntity<Map<String, Object>> res = rest.exchange("/admin/coupons", HttpMethod.POST,
             body(Map.of("code", code, "discountType", "FIXED_AMOUNT",
                     "discountValue", new BigDecimal("10"),
                     "minimumOrderAmount", BigDecimal.ZERO),
-                adminToken), Map.class);
+                adminToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
     }
 
     private Map<String, Object> sweepViaApi() {
-        ResponseEntity<Map> res = rest.exchange("/admin/sweeper/run", HttpMethod.POST,
-            new HttpEntity<>(json(adminToken)), Map.class);
+        ResponseEntity<Map<String, Object>> res = rest.exchange("/admin/sweeper/run", HttpMethod.POST,
+            new HttpEntity<>(json(adminToken)), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
         return dataOf(res);
     }
@@ -158,8 +172,8 @@ class OrderSweeperIntegrationTest {
         given(razorpayGateway.createOrder(anyString(), anyLong(), anyString()))
             .willAnswer(inv -> RazorpayOrderResponse.builder()
                 .id("order_swp_" + orderId).amount(inv.getArgument(1, Long.class)).build());
-        ResponseEntity<Map> co = rest.exchange("/payments/create-order/" + orderId,
-            HttpMethod.POST, new HttpEntity<>(json(customerToken)), Map.class);
+        ResponseEntity<Map<String, Object>> co = rest.exchange("/payments/create-order/" + orderId,
+            HttpMethod.POST, new HttpEntity<>(json(customerToken)), MAP_TYPE);
         assertThat(co.getStatusCode().value()).isEqualTo(200);
         return (String) dataOf(co).get("razorpayOrderId");
     }
@@ -214,11 +228,11 @@ class OrderSweeperIntegrationTest {
         long oid = placeOrder("PAID-" + RUN, true, null, "RAZORPAY");
         String rzpOrderId = mintRazorpayOrder(oid);
         String sig = SignatureUtil.hmacSha256Hex(rzpOrderId + "|" + "pay_ok_" + oid, KEY_SECRET);
-        ResponseEntity<Map> verify = rest.exchange("/payments/verify", HttpMethod.POST,
+        ResponseEntity<Map<String, Object>> verify = rest.exchange("/payments/verify", HttpMethod.POST,
             body(Map.of("orderId", String.valueOf(oid),
                     "razorpayOrderId", rzpOrderId,
                     "razorpayPaymentId", "pay_ok_" + oid,
-                    "razorpaySignature", sig), customerToken), Map.class);
+                    "razorpaySignature", sig), customerToken), MAP_TYPE);
         assertThat(verify.getStatusCode().value()).isEqualTo(200);
         int stockAfterPay = variantStock(pidOf(oid));
 
@@ -240,11 +254,11 @@ class OrderSweeperIntegrationTest {
         sweepViaApi(); // expire first
 
         String sig = SignatureUtil.hmacSha256Hex(rzpOrderId + "|" + "pay_late", KEY_SECRET);
-        ResponseEntity<Map> verify = rest.exchange("/payments/verify", HttpMethod.POST,
+        ResponseEntity<Map<String, Object>> verify = rest.exchange("/payments/verify", HttpMethod.POST,
             body(Map.of("orderId", String.valueOf(oid),
                     "razorpayOrderId", rzpOrderId,
                     "razorpayPaymentId", "pay_late",
-                    "razorpaySignature", sig), customerToken), Map.class);
+                    "razorpaySignature", sig), customerToken), MAP_TYPE);
         assertThat(verify.getStatusCode().value()).isEqualTo(400);
         assertThat(orderRow(oid).get("status")).isEqualTo("CANCELLED");
         assertThat(orderRow(oid).get("payment_status")).isEqualTo("FAILED"); // not resurrected
@@ -264,8 +278,8 @@ class OrderSweeperIntegrationTest {
         HttpHeaders h = json(null);
         h.set("X-Razorpay-Signature", SignatureUtil.hmacSha256Hex(payload, WEBHOOK_SECRET));
         h.set("X-Razorpay-Event-Id", "evt_whlate_" + RUN);
-        ResponseEntity<Map> wh = rest.exchange("/payments/webhook", HttpMethod.POST,
-            new HttpEntity<>(payload, h), Map.class);
+        ResponseEntity<Map<String, Object>> wh = rest.exchange("/payments/webhook", HttpMethod.POST,
+            new HttpEntity<>(payload, h), MAP_TYPE);
         assertThat(wh.getStatusCode().value()).isEqualTo(200);
         assertThat(orderRow(oid).get("status")).isEqualTo("CANCELLED");
         assertThat(orderRow(oid).get("payment_status")).isEqualTo("FAILED");
@@ -297,14 +311,14 @@ class OrderSweeperIntegrationTest {
     @Order(9)
     @DisplayName("ops endpoint is admin-only")
     void sweeperEndpointAuthz() {
-        ResponseEntity<Map> anon = rest.exchange("/admin/sweeper/run", HttpMethod.POST,
-            new HttpEntity<>(json(null)), Map.class);
+        ResponseEntity<Map<String, Object>> anon = rest.exchange("/admin/sweeper/run", HttpMethod.POST,
+            new HttpEntity<>(json(null)), MAP_TYPE);
         assertThat(anon.getStatusCode().value()).isIn(401, 403);
-        ResponseEntity<Map> cust = rest.exchange("/admin/sweeper/run", HttpMethod.POST,
-            new HttpEntity<>(json(customerToken)), Map.class);
+        ResponseEntity<Map<String, Object>> cust = rest.exchange("/admin/sweeper/run", HttpMethod.POST,
+            new HttpEntity<>(json(customerToken)), MAP_TYPE);
         assertThat(cust.getStatusCode().value()).isEqualTo(403);
-        ResponseEntity<Map> admin = rest.exchange("/admin/sweeper/run", HttpMethod.POST,
-            new HttpEntity<>(json(adminToken)), Map.class);
+        ResponseEntity<Map<String, Object>> admin = rest.exchange("/admin/sweeper/run", HttpMethod.POST,
+            new HttpEntity<>(json(adminToken)), MAP_TYPE);
         assertThat(admin.getStatusCode().value()).isEqualTo(200);
     }
 
@@ -316,10 +330,14 @@ class OrderSweeperIntegrationTest {
         return pid == null ? 1L : pid;
     }
 
-    @SuppressWarnings("unchecked")
     private int variantStock(long pid) {
-        ResponseEntity<Map> p = rest.getForEntity("/products/" + pid, Map.class);
-        List<Map<?, ?>> variants = (List<Map<?, ?>>) ((Map<?, ?>) p.getBody().get("data")).get("variants");
-        return ((Number) variants.get(0).get("stockQuantity")).intValue();
+        ResponseEntity<Map<String, Object>> p = rest.exchange(
+            "/products/" + pid, HttpMethod.GET, null, MAP_TYPE);
+        Map<String, Object> data = dataOf(p);
+        assertThat(data.get("variants")).isInstanceOf(List.class);
+        List<?> variants = (List<?>) data.get("variants");
+        assertThat(variants).isNotEmpty();
+        Map<?, ?> first = (Map<?, ?>) variants.get(0);
+        return ((Number) Objects.requireNonNull(first.get("stockQuantity"))).intValue();
     }
 }

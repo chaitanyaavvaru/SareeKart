@@ -7,6 +7,7 @@ import com.sareekart.entity.enums.OrderStatus;
 import com.sareekart.entity.enums.PaymentStatus;
 import com.sareekart.repository.OrderRepository;
 import com.sareekart.repository.PaymentRepository;
+import com.sareekart.util.NullSafety;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -76,7 +77,7 @@ public class OrderSweeperService {
         LocalDateTime cutoff = LocalDateTime.now().minusMinutes(properties.getStaleAfterMinutes());
         List<Long> candidateIds = orderRepository.findStaleUnpaidOnlineOrders(
                 cutoff, PageRequest.of(0, properties.getBatchSize()))
-            .stream().map(Order::getId).toList();
+            .stream().map(o -> o.getId()).toList();
 
         int expired = 0;
         for (Long orderId : candidateIds) {
@@ -104,7 +105,7 @@ public class OrderSweeperService {
         List<Payment> locked = paymentRepository.findByOrderIdAndStatusForUpdate(
             orderId, PaymentStatus.PENDING);
 
-        Order order = orderRepository.findById(orderId).orElse(null);
+        Order order = orderRepository.findById(NullSafety.requireNonNull(orderId, "orderId")).orElse(null);
         if (order == null) return false;
 
         boolean stillEligible = order.getStatus() == OrderStatus.PENDING

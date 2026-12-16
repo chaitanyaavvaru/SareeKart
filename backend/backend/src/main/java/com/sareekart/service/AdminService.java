@@ -8,6 +8,7 @@ import com.sareekart.entity.User;
 import com.sareekart.entity.enums.OrderStatus;
 import com.sareekart.entity.enums.RoleName;
 import com.sareekart.exception.ResourceNotFoundException;
+import com.sareekart.util.NullSafety;
 import com.sareekart.repository.OrderRepository;
 import com.sareekart.repository.ProductRepository;
 import com.sareekart.repository.UserRepository;
@@ -37,7 +38,6 @@ public class AdminService {
     private static final int LOW_STOCK_THRESHOLD = 3;
 
     private static final int TOP_PRODUCTS_LIMIT = 5;
-    private static final int RECENT_ORDERS_LIMIT = 5;
 
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
@@ -94,7 +94,7 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public OrderResponse getOrderById(Long orderId) {
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findById(NullSafety.requireNonNull(orderId, "orderId"))
             .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
         return OrderResponse.from(order);
     }

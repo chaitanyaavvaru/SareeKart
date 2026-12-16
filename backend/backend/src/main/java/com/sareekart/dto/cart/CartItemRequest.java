@@ -17,6 +17,7 @@ public class CartItemRequest {
 
     private Long variantId;
 
+    @Builder.Default
     @Min(1)
     private Integer quantity = 1;
 }

@@ -23,8 +23,12 @@ public class ProductFilterRequest {
     @DecimalMin(value = "0.0")
     private BigDecimal maxPrice;
 
+    @Builder.Default
     private String sortBy = "createdAt";
+    @Builder.Default
     private String sortDir = "desc";
+    @Builder.Default
     private int page = 0;
+    @Builder.Default
     private int size = 12;
 }

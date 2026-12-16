@@ -9,6 +9,7 @@ import com.sareekart.entity.enums.VoteReaction;
 import com.sareekart.exception.BadRequestException;
 import com.sareekart.exception.ResourceNotFoundException;
 import com.sareekart.repository.*;
+import com.sareekart.util.NullSafety;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -60,7 +61,7 @@ public class TrousseauService {
         board.setWeddingDate(req.getWeddingDate());
         board.setBudgetLimit(req.getBudgetLimit());
         board.setStatus(BoardStatus.ACTIVE);
-        return BoardResponse.from(boardRepo.save(board));
+        return BoardResponse.from(boardRepo.save(NullSafety.requirePresent(board, "Board must not be null")));
     }
 
     @Transactional(readOnly = true)
@@ -78,7 +79,7 @@ public class TrousseauService {
         if (req.getTitle() != null) board.setTitle(req.getTitle());
         if (req.getWeddingDate() != null) board.setWeddingDate(req.getWeddingDate());
         if (req.getBudgetLimit() != null) board.setBudgetLimit(req.getBudgetLimit());
-        return BoardResponse.from(boardRepo.save(board));
+        return BoardResponse.from(boardRepo.save(NullSafety.requirePresent(board, "Board must not be null")));
     }
 
     @Transactional
@@ -109,7 +110,7 @@ public class TrousseauService {
         resolveOwnedBoard(boardId, userId);
         TrousseauCeremony ceremony = ceremonyRepo.findByIdAndBoard_Id(ceremonyId, boardId)
                 .orElseThrow(() -> new ResourceNotFoundException("Ceremony", "id", ceremonyId));
-        ceremonyRepo.delete(ceremony);
+        ceremonyRepo.delete(NullSafety.requirePresent(ceremony, "Ceremony must not be null"));
         sseService.publish(boardId, "CEREMONY_REMOVED", Map.of("ceremonyId", ceremonyId));
     }
 
@@ -122,8 +123,9 @@ public class TrousseauService {
                 .orElseThrow(() -> new ResourceNotFoundException("Ceremony", "id", ceremonyId));
 
         // Ground every item in the authoritative Product record
-        Product product = productRepo.findById(req.getProductId())
-                .orElseThrow(() -> new ResourceNotFoundException("Product", "id", req.getProductId()));
+        Long productId = NullSafety.requireNonNull(req.getProductId(), "productId");
+        Product product = productRepo.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException("Product", "id", productId));
         if (!product.getActive()) {
             throw new BadRequestException("Product '" + product.getName() + "' is not available.");
         }
@@ -151,7 +153,7 @@ public class TrousseauService {
         resolveOwnedBoard(boardId, userId);
         TrousseauItem item = itemRepo.findByIdAndCeremony_Id(itemId, ceremonyId)
                 .orElseThrow(() -> new ResourceNotFoundException("TrousseauItem", "id", itemId));
-        itemRepo.delete(item);
+        itemRepo.delete(NullSafety.requirePresent(item, "TrousseauItem must not be null"));
         sseService.publish(boardId, "ITEM_REMOVED", Map.of("ceremonyId", ceremonyId, "itemId", itemId));
     }
 
@@ -212,8 +214,9 @@ public class TrousseauService {
             collaboratorRepo.save(col);
         }
 
-        TrousseauItem item = itemRepo.findById(itemId)
-                .orElseThrow(() -> new ResourceNotFoundException("TrousseauItem", "id", itemId));
+        Long nonNullItemId = NullSafety.requireNonNull(itemId, "itemId");
+        TrousseauItem item = itemRepo.findById(nonNullItemId)
+                .orElseThrow(() -> new ResourceNotFoundException("TrousseauItem", "id", nonNullItemId));
 
         // Upsert vote
         TrousseauVote vote = voteRepo.findByItem_IdAndCollaborator_Id(itemId, col.getId())
@@ -259,8 +262,9 @@ public class TrousseauService {
             }
             TrousseauItem item = opt.get();
             // Re-check product validity at conversion time — never trust cached state
-            Product p = productRepo.findById(item.getProduct().getId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Product", "id", item.getProduct().getId()));
+            Long productId = NullSafety.requirePresent(item.getProduct().getId(), "Product id must not be null");
+            Product p = productRepo.findById(productId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Product", "id", productId));
             if (!p.getActive() || p.getTotalStock() <= 0) {
                 skipped++;
                 reasons.add(p.getName() + " is no longer available.");
@@ -296,8 +300,9 @@ public class TrousseauService {
     }
 
     private User resolveUser(Long userId) {
-        return userRepo.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        Long nonNullUserId = NullSafety.requireNonNull(userId, "userId");
+        return userRepo.findById(nonNullUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", nonNullUserId));
     }
 
     private TrousseauBoard resolveOwnedBoard(Long boardId, Long userId) {

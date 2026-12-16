@@ -1,7 +1,6 @@
 package com.sareekart.dto.auth;
 
 import com.sareekart.entity.User;
-import com.sareekart.entity.enums.RoleName;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

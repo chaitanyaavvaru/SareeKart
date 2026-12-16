@@ -8,13 +8,17 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
+import org.springframework.lang.Nullable;
 
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,28 +28,40 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ImageUploadIntegrationTest {
 
+    private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE =
+        new ParameterizedTypeReference<>() {};
+
     @Autowired private TestRestTemplate rest;
     private static String customerToken, adminToken;
     private static long productId;
 
-    @SuppressWarnings("unchecked")
-    private String login(String email, String password) {
-        var res = rest.exchange("/auth/login", HttpMethod.POST,
-            new HttpEntity<>(Map.of("email", email, "password", password), json(null)), Map.class);
-        assertThat(res.getStatusCode().value()).isEqualTo(200);
-        return ((Map<?, ?>) res.getBody().get("data")).get("token").toString();
+    private static Map<String, Object> bodyOf(ResponseEntity<Map<String, Object>> res) {
+        return Objects.requireNonNull(res.getBody(), "Response body must not be null");
     }
 
-    private HttpHeaders json(String token) {
+    private static Map<?, ?> dataMap(ResponseEntity<Map<String, Object>> res) {
+        Object data = bodyOf(res).get("data");
+        assertThat(data).isInstanceOf(Map.class);
+        return (Map<?, ?>) data;
+    }
+
+    private String login(String email, String password) {
+        var res = rest.exchange("/auth/login", HttpMethod.POST,
+            new HttpEntity<>(Map.of("email", email, "password", password), json(null)), MAP_TYPE);
+        assertThat(res.getStatusCode().value()).isEqualTo(200);
+        return Objects.requireNonNull(dataMap(res).get("token"), "token must not be null").toString();
+    }
+
+    private @NonNull HttpHeaders json(@Nullable String token) {
         HttpHeaders h = new HttpHeaders();
         h.setContentType(MediaType.APPLICATION_JSON);
         if (token != null && !token.isBlank()) h.setBearerAuth(token);
         return h;
     }
 
-    private ResponseEntity<Map> upload(long pid, byte[] content,
-                                        String contentType, String originalFilename,
-                                        String token) {
+    private ResponseEntity<Map<String, Object>> upload(long pid, byte[] content,
+                                                     String contentType, String originalFilename,
+                                                     String token) {
         var filePart = new org.springframework.mock.web.MockMultipartFile(
             "files", originalFilename, contentType, content);
 
@@ -58,16 +74,16 @@ class ImageUploadIntegrationTest {
 
         var requestEntity = new HttpEntity<>(parts, headers);
         return rest.exchange("/products/" + pid + "/images", HttpMethod.POST,
-            requestEntity, Map.class);
+            requestEntity, MAP_TYPE);
     }
 
     private long createProduct(String skuSuffix) {
         HttpHeaders adminAuth = json(adminToken);
         var res = rest.exchange("/admin/products", HttpMethod.POST,
             new HttpEntity<>(Map.of("name", "Image Test Saree", "categoryId", 1,
-                "basePrice", 1000, "sku", "SK-IMG-" + skuSuffix), adminAuth), Map.class);
+                "basePrice", 1000, "sku", "SK-IMG-" + skuSuffix), adminAuth), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
-        return ((Number) ((Map<?, ?>) res.getBody().get("data")).get("id")).longValue();
+        return ((Number) Objects.requireNonNull(dataMap(res).get("id"), "id must not be null")).longValue();
     }
 
     // ── flow ─────────────────────────────────────────────────────────────────
@@ -120,10 +136,10 @@ class ImageUploadIntegrationTest {
     void authorizationBoundaries() {
         byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
 
-        ResponseEntity<Map> anon = upload(productId, jpeg, "image/jpeg", "a.jpg", null);
+        ResponseEntity<Map<String, Object>> anon = upload(productId, jpeg, "image/jpeg", "a.jpg", null);
         assertThat(anon.getStatusCode().value()).isIn(401, 403);
 
-        ResponseEntity<Map> cust = upload(productId, jpeg, "image/jpeg", "b.jpg", customerToken);
+        ResponseEntity<Map<String, Object>> cust = upload(productId, jpeg, "image/jpeg", "b.jpg", customerToken);
         assertThat(cust.getStatusCode().value()).isEqualTo(403);
     }
 
@@ -131,9 +147,9 @@ class ImageUploadIntegrationTest {
     @Order(7)
     @DisplayName("delete idempotent — nonexistent URL doesn't throw")
     void deleteIdempotent() {
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
             "/products/" + productId + "/images?url=/uploads/products/nonexistent.png",
-            HttpMethod.DELETE, new HttpEntity<>(json(adminToken)), Map.class);
+            HttpMethod.DELETE, new HttpEntity<>(json(adminToken)), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
     }
 
@@ -141,9 +157,10 @@ class ImageUploadIntegrationTest {
     @Order(8)
     @DisplayName("product retrieval regression after image ops")
     void productRetrievalRegression() {
-        ResponseEntity<Map> res = rest.getForEntity("/products/" + productId, Map.class);
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
+            "/products/" + productId, HttpMethod.GET, null, MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
-        Map<?, ?> product = ((Map<?, ?>) res.getBody().get("data"));
+        Map<?, ?> product = dataMap(res);
         assertThat(product.get("name")).isEqualTo("Image Test Saree");
     }
 }

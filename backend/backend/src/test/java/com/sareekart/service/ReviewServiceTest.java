@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.lang.NonNull;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -113,6 +114,12 @@ class ReviewServiceTest {
         assertThat(summary.getDistribution().get(3)).isEqualTo(0L);
     }
 
+    @SuppressWarnings("null")
+    @NonNull
+    private static Review anyReview() {
+        return any(Review.class);
+    }
+
     @Test
     @DisplayName("submitReview sets verifiedPurchase=true when customer has completed purchase")
     void submitReview_verifiedBuyer() {
@@ -127,7 +134,7 @@ class ReviewServiceTest {
 
         when(orderItemRepository.findCompletedItemsByUserAndProduct(10L, 100L)).thenReturn(List.of(item));
         when(reviewRepository.findByUserIdAndProductId(10L, 100L)).thenReturn(Optional.empty());
-        when(reviewRepository.save(any(Review.class))).thenAnswer(invocation -> {
+        when(reviewRepository.save(anyReview())).thenAnswer(invocation -> {
             Review r = invocation.getArgument(0);
             r.setId(1L);
             return r;
@@ -160,7 +167,7 @@ class ReviewServiceTest {
         existing.setComment("Average");
 
         when(reviewRepository.findByUserIdAndProductId(10L, 100L)).thenReturn(Optional.of(existing));
-        when(reviewRepository.save(any(Review.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(reviewRepository.save(anyReview())).thenAnswer(invocation -> invocation.getArgument(0));
 
         ReviewRequest request = ReviewRequest.builder()
                 .rating(5)

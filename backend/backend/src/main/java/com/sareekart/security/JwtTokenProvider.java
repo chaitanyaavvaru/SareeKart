@@ -2,15 +2,12 @@ package com.sareekart.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
@@ -49,7 +46,7 @@ public class JwtTokenProvider {
     public String generateToken(Authentication authentication) {
         UserDetails userPrincipal = (UserDetails) authentication.getPrincipal();
         String authorities = authentication.getAuthorities().stream()
-            .map(GrantedAuthority::getAuthority)
+            .map(auth -> auth.getAuthority())
             .collect(Collectors.joining(","));
 
         Date now = new Date();
@@ -60,7 +57,7 @@ public class JwtTokenProvider {
             .claim("roles", authorities)
             .issuedAt(now)
             .expiration(expiry)
-            .signWith(secretKey, SignatureAlgorithm.HS512)
+            .signWith(secretKey, Jwts.SIG.HS512)
             .compact();
     }
 
@@ -73,7 +70,7 @@ public class JwtTokenProvider {
             .claim("roles", roles)
             .issuedAt(now)
             .expiration(expiry)
-            .signWith(secretKey, SignatureAlgorithm.HS512)
+            .signWith(secretKey, Jwts.SIG.HS512)
             .compact();
     }
 

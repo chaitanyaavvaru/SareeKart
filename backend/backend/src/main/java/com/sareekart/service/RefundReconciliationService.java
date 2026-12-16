@@ -9,6 +9,7 @@ import com.sareekart.entity.enums.AnomalyCode;
 import com.sareekart.entity.enums.AnomalySeverity;
 import com.sareekart.entity.enums.RefundStatus;
 import com.sareekart.repository.RefundRepository;
+import com.sareekart.util.NullSafety;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.PageRequest;
@@ -86,7 +87,7 @@ public class RefundReconciliationService {
         LocalDateTime cutoff = LocalDateTime.now().minusMinutes(properties.getStaleMinutes());
         List<Long> ids = refundRepository.findStalePendingForReconciliation(
                 cutoff, LocalDateTime.now(), PageRequest.of(0, properties.getBatchSize()))
-            .stream().map(Refund::getId).toList();
+            .stream().map(r -> r.getId()).toList();
 
         int reconciled = 0, failed = 0, pending = 0;
         for (Long id : ids) {
@@ -117,7 +118,8 @@ public class RefundReconciliationService {
         }
 
         // Fresh read, then serialize on the shared payment-row lock.
-        Refund refund = refundRepository.findById(refundId).orElse(null);
+        Long nonNullRefundId = NullSafety.requireNonNull(refundId, "refundId");
+        Refund refund = refundRepository.findById(nonNullRefundId).orElse(null);
         if (refund == null || refund.getStatus() != RefundStatus.PENDING) {
             return new ReconcileOutcome(false, false, false, true); // webhook/peer won already
         }
@@ -127,7 +129,7 @@ public class RefundReconciliationService {
         }
         Payment payment = lockedPaymentOpt.get();
 
-        Refund current = refundRepository.findById(refundId).orElse(null);
+        Refund current = refundRepository.findById(nonNullRefundId).orElse(null);
         if (current == null || current.getStatus() != RefundStatus.PENDING) {
             return new ReconcileOutcome(false, false, false, true); // lost a race
         }

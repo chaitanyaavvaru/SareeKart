@@ -1,6 +1,5 @@
 package com.sareekart.repository;
 
-import com.sareekart.entity.Payment;
 import com.sareekart.entity.Refund;
 import com.sareekart.entity.enums.RefundStatus;
 import jakarta.persistence.LockModeType;

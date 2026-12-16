@@ -23,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.lang.NonNull;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -59,14 +60,26 @@ class RefundServiceTest {
     private RazorpayProperties props;
     private RefundService service;
 
+    @SuppressWarnings("null")
+    @NonNull
+    private static Payment anyPayment() {
+        return any(Payment.class);
+    }
+
+    @SuppressWarnings("null")
+    @NonNull
+    private static Refund anyRefund() {
+        return any(Refund.class);
+    }
+
     @BeforeEach
     void setUp() {
         props = enabledProps();
         lenient().when(gatewayProvider.getIfAvailable()).thenReturn(gateway);
         service = new RefundService(refundRepository, paymentRepository,
             inventoryService, props, gatewayProvider, anomalyRecorder);
-        lenient().when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
-        lenient().when(refundRepository.save(any(Refund.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(paymentRepository.save(anyPayment())).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(refundRepository.save(anyRefund())).thenAnswer(inv -> inv.getArgument(0));
     }
 
     private RazorpayProperties enabledProps() {
@@ -231,7 +244,7 @@ class RefundServiceTest {
             .isInstanceOf(BadRequestException.class)
             .hasMessageContaining("gateway down");
 
-        verify(refundRepository, times(1)).save(any(Refund.class));
+        verify(refundRepository, times(1)).save(anyRefund());
     }
 
     @Test
@@ -240,7 +253,7 @@ class RefundServiceTest {
         props.setEnabled(false);
         assertThatThrownBy(() -> service.initiate("admin@s.com", 11L, req(null)))
             .isInstanceOf(com.sareekart.exception.ServiceUnavailableException.class);
-        verify(refundRepository, never()).save(any());
+        verify(refundRepository, never()).save(anyRefund());
     }
 
     // ── aggregates & restock rule ────────────────────────────────────────────

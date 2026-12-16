@@ -11,15 +11,20 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
+import org.springframework.lang.Nullable;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -46,6 +51,8 @@ import static org.mockito.Mockito.verify;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class PaymentFlowIntegrationTest {
 
+    private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE =
+        new ParameterizedTypeReference<>() {};
     private static final String KEY_SECRET = "integration-key-secret";
     private static final String WEBHOOK_SECRET = "integration-whsec";
     private static String rzpOrderId; // unique per run — provider_order_id is UNIQUE in DB
@@ -63,16 +70,23 @@ class PaymentFlowIntegrationTest {
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
-    @SuppressWarnings("unchecked")
+    private static Map<String, Object> toStringKeyMap(Object raw) {
+        assertThat(raw).isInstanceOf(Map.class);
+        Map<?, ?> rawMap = (Map<?, ?>) raw;
+        Map<String, Object> result = new LinkedHashMap<>(rawMap.size());
+        rawMap.forEach((k, v) -> result.put(String.valueOf(k), v));
+        return result;
+    }
+
     private String login(String email, String password) {
-        ResponseEntity<Map> res = rest.exchange("/auth/login", HttpMethod.POST,
-            new HttpEntity<>(Map.of("email", email, "password", password), json(null)), Map.class);
+        ResponseEntity<Map<String, Object>> res = rest.exchange("/auth/login", HttpMethod.POST,
+            new HttpEntity<>(Map.of("email", email, "password", password), json(null)), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
-        return ((Map<?, ?>) res.getBody().get("data")).get("token").toString();
+        return Objects.requireNonNull(dataOf(res).get("token")).toString();
     }
 
     /** JSON headers, optionally bearing a bearer token. */
-    private HttpHeaders json(String token) {
+    private @NonNull HttpHeaders json(@Nullable String token) {
         HttpHeaders h = new HttpHeaders();
         h.setContentType(MediaType.APPLICATION_JSON);
         if (token != null && !token.isBlank()) h.setBearerAuth(token);
@@ -83,17 +97,20 @@ class PaymentFlowIntegrationTest {
         return new HttpEntity<>(payload, json(token));
     }
 
-    @SuppressWarnings("unchecked")
-    private <T> T dataOf(ResponseEntity<Map> res) {
-        return (T) res.getBody().get("data");
+    private Map<String, Object> dataOf(ResponseEntity<Map<String, Object>> res) {
+        Map<String, Object> body = Objects.requireNonNull(res.getBody(), "Response body must not be null");
+        return toStringKeyMap(body.get("data"));
     }
 
-    @SuppressWarnings("unchecked")
     private int variantStock() {
-        ResponseEntity<Map> p = rest.getForEntity("/products/" + productId, Map.class);
-        Map<?, ?> data = (Map<?, ?>) p.getBody().get("data");
-        List<Map<?, ?>> variants = (List<Map<?, ?>>) data.get("variants");
-        return ((Number) variants.get(0).get("stockQuantity")).intValue();
+        ResponseEntity<Map<String, Object>> p = rest.exchange(
+            "/products/" + productId, HttpMethod.GET, null, MAP_TYPE);
+        Map<String, Object> data = dataOf(p);
+        assertThat(data.get("variants")).isInstanceOf(List.class);
+        List<?> variants = (List<?>) data.get("variants");
+        assertThat(variants).isNotEmpty();
+        Map<?, ?> first = (Map<?, ?>) variants.get(0);
+        return ((Number) Objects.requireNonNull(first.get("stockQuantity"))).intValue();
     }
 
     // ── flow ─────────────────────────────────────────────────────────────────
@@ -105,7 +122,7 @@ class PaymentFlowIntegrationTest {
         customerToken = login("customer@sareekart.com", "customer123");
         String adminToken = login("admin@sareekart.com", "admin123");
 
-        ResponseEntity<Map> product = rest.exchange("/admin/products", HttpMethod.POST,
+        ResponseEntity<Map<String, Object>> product = rest.exchange("/admin/products", HttpMethod.POST,
             body(Map.of(
                 "name", "Integration Test Saree",
                 "categoryId", 1,
@@ -113,31 +130,33 @@ class PaymentFlowIntegrationTest {
                 "fabric", "Silk",
                 "sku", "SK-INT-PAY-" + RUN,
                 "variants", List.of(Map.of("size", "Free", "color", "Teal", "stockQuantity", 5))
-            ), adminToken), Map.class);
+            ), adminToken), MAP_TYPE);
         if (product.getStatusCode().value() == 200) {
-            productId = ((Number) ((Map<?, ?>) dataOf(product)).get("id")).longValue();
+            productId = ((Number) Objects.requireNonNull(dataOf(product).get("id"))).longValue();
         } else {
             // Re-run against a dirty database: SKU is UNIQUE — recover existing
             // product and replenish its stock (earlier runs may have drained it).
-            ResponseEntity<Map> search = rest.getForEntity(
-                "/products/search?q=" + java.net.URLEncoder.encode("Integration Test Saree", java.nio.charset.StandardCharsets.UTF_8) + "&size=1", Map.class);
-            List<?> content = (List<?>) ((Map<?, ?>) search.getBody().get("data")).get("content");
+            ResponseEntity<Map<String, Object>> search = rest.exchange(
+                "/products/search?q=" + java.net.URLEncoder.encode("Integration Test Saree", java.nio.charset.StandardCharsets.UTF_8) + "&size=1",
+                HttpMethod.GET, null, MAP_TYPE);
+            assertThat(dataOf(search).get("content")).isInstanceOf(List.class);
+            List<?> content = (List<?>) dataOf(search).get("content");
             assertThat(content).isNotEmpty();
-            productId = ((Number) ((Map<?, ?>) content.get(0)).get("id")).longValue();
+            productId = ((Number) Objects.requireNonNull(((Map<?, ?>) content.get(0)).get("id"))).longValue();
             rest.exchange("/products/" + productId + "/stock?stock=50",
-                HttpMethod.PATCH, new HttpEntity<>(json(adminToken)), Map.class);
+                HttpMethod.PATCH, new HttpEntity<>(json(adminToken)), MAP_TYPE);
         }
 
         // Deterministic cart state regardless of leftovers from earlier runs
         rest.exchange("/cart", HttpMethod.DELETE,
-            new HttpEntity<>(json(customerToken)), Map.class);
-        ResponseEntity<Map> cartAdd = rest.exchange("/cart/items", HttpMethod.POST,
-            body(Map.of("productId", productId, "quantity", 1), customerToken), Map.class);
+            new HttpEntity<>(json(customerToken)), MAP_TYPE);
+        ResponseEntity<Map<String, Object>> cartAdd = rest.exchange("/cart/items", HttpMethod.POST,
+            body(Map.of("productId", productId, "quantity", 1), customerToken), MAP_TYPE);
         assertThat(cartAdd.getStatusCode().value()).isEqualTo(200);
 
         rzpOrderId = "order_test_rzp_" + System.nanoTime();
 
-        ResponseEntity<Map> order = rest.exchange("/orders", HttpMethod.POST,
+        ResponseEntity<Map<String, Object>> order = rest.exchange("/orders", HttpMethod.POST,
             body(Map.of(
                 "shippingAddress", Map.of(
                     "fullName", "Integration Tester",
@@ -147,9 +166,9 @@ class PaymentFlowIntegrationTest {
                     "state", "Telangana",
                     "pincode", "500001"),
                 "paymentMethod", "RAZORPAY"
-            ), customerToken), Map.class);
+            ), customerToken), MAP_TYPE);
         assertThat(order.getStatusCode().value()).isEqualTo(200);
-        orderId = ((Number) ((Map<?, ?>) dataOf(order)).get("id")).longValue();
+        orderId = ((Number) Objects.requireNonNull(dataOf(order).get("id"))).longValue();
     }
 
     /** Re-stub per test: @MockitoBean resets mocks after every method. */
@@ -167,12 +186,12 @@ class PaymentFlowIntegrationTest {
     @DisplayName("create-order: server-authoritative amount reaches the gateway in paise")
     void createPaymentOrderUsesServerAmount() {
         stubGateway();
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
             "/payments/create-order/" + orderId, HttpMethod.POST,
-            new HttpEntity<>(json(customerToken)), Map.class);
+            new HttpEntity<>(json(customerToken)), MAP_TYPE);
 
         assertThat(res.getStatusCode().value()).isEqualTo(200);
-        Map<?, ?> data = dataOf(res);
+        Map<String, Object> data = dataOf(res);
         assertThat(data.get("razorpayOrderId")).isEqualTo(rzpOrderId);
         assertThat(((Number) data.get("amount")).longValue())
             .as("subtotal 10000 + 5% GST, free shipping at ≥ ₹5000 — server-computed")
@@ -189,15 +208,15 @@ class PaymentFlowIntegrationTest {
     @Order(3)
     @DisplayName("authorization: anonymous → 401/403; ADMIN token rejected on CUSTOMER payment surface")
     void authorizationBoundaries() {
-        ResponseEntity<Map> anon = rest.exchange(
+        ResponseEntity<Map<String, Object>> anon = rest.exchange(
             "/payments/create-order/" + orderId, HttpMethod.POST,
-            new HttpEntity<>(json(null)), Map.class);
+            new HttpEntity<>(json(null)), MAP_TYPE);
         assertThat(anon.getStatusCode().value()).isIn(401, 403);
 
         String adminToken = login("admin@sareekart.com", "admin123");
-        ResponseEntity<Map> adminCall = rest.exchange(
+        ResponseEntity<Map<String, Object>> adminCall = rest.exchange(
             "/payments/create-order/" + orderId, HttpMethod.POST,
-            new HttpEntity<>(json(adminToken)), Map.class);
+            new HttpEntity<>(json(adminToken)), MAP_TYPE);
         assertThat(adminCall.getStatusCode().value())
             .as("admins are intentionally locked out of customer-only surfaces")
             .isEqualTo(403);
@@ -210,15 +229,15 @@ class PaymentFlowIntegrationTest {
         int qtyBefore = variantStock();
         String sig = SignatureUtil.hmacSha256Hex(rzpOrderId + "|" + "pay_int_001", KEY_SECRET);
 
-        ResponseEntity<Map> res = rest.exchange("/payments/verify", HttpMethod.POST,
+        ResponseEntity<Map<String, Object>> res = rest.exchange("/payments/verify", HttpMethod.POST,
             body(Map.of(
                 "orderId", String.valueOf(orderId),
                 "razorpayOrderId", rzpOrderId,
                 "razorpayPaymentId", "pay_int_001",
-                "razorpaySignature", sig), customerToken), Map.class);
+                "razorpaySignature", sig), customerToken), MAP_TYPE);
 
         assertThat(res.getStatusCode().value()).isEqualTo(200);
-        Map<?, ?> order = dataOf(res);
+        Map<String, Object> order = dataOf(res);
         assertThat(order.get("paymentStatus")).isEqualTo("PAID");
         assertThat(order.get("status")).isEqualTo("PROCESSING");
         assertThat(variantStock()).isEqualTo(qtyBefore - 1);
@@ -231,15 +250,15 @@ class PaymentFlowIntegrationTest {
         int qtyAfterFirstPay = variantStock();
         String sig = SignatureUtil.hmacSha256Hex(rzpOrderId + "|" + "pay_int_999", KEY_SECRET);
 
-        ResponseEntity<Map> res = rest.exchange("/payments/verify", HttpMethod.POST,
+        ResponseEntity<Map<String, Object>> res = rest.exchange("/payments/verify", HttpMethod.POST,
             body(Map.of(
                 "orderId", String.valueOf(orderId),
                 "razorpayOrderId", rzpOrderId,
                 "razorpayPaymentId", "pay_int_999",
-                "razorpaySignature", sig), customerToken), Map.class);
+                "razorpaySignature", sig), customerToken), MAP_TYPE);
 
         assertThat(res.getStatusCode().value()).isEqualTo(200);
-        assertThat(((Map<?, ?>) res.getBody().get("data")).get("paymentStatus")).isEqualTo("PAID");
+        assertThat(dataOf(res).get("paymentStatus")).isEqualTo("PAID");
         assertThat(variantStock()).isEqualTo(qtyAfterFirstPay);
     }
 
@@ -248,12 +267,12 @@ class PaymentFlowIntegrationTest {
     @DisplayName("unknown razorpay order id → 404 (no information leak)")
     void unknownProviderOrderRejected() {
         String sig = SignatureUtil.hmacSha256Hex("order_other|pay_other", KEY_SECRET);
-        ResponseEntity<Map> res = rest.exchange("/payments/verify", HttpMethod.POST,
+        ResponseEntity<Map<String, Object>> res = rest.exchange("/payments/verify", HttpMethod.POST,
             body(Map.of(
                 "orderId", String.valueOf(orderId),
                 "razorpayOrderId", "order_never_created",
                 "razorpayPaymentId", "pay_x",
-                "razorpaySignature", sig), customerToken), Map.class);
+                "razorpaySignature", sig), customerToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(404);
     }
 
@@ -269,24 +288,24 @@ class PaymentFlowIntegrationTest {
         // 7a. Invalid signature → 400, nothing processed
         HttpHeaders bad = json(null);
         bad.set("X-Razorpay-Signature", "deadbeef");
-        ResponseEntity<Map> badRes = rest.exchange("/payments/webhook", HttpMethod.POST,
-            new HttpEntity<>(payload, bad), Map.class);
+        ResponseEntity<Map<String, Object>> badRes = rest.exchange("/payments/webhook", HttpMethod.POST,
+            new HttpEntity<>(payload, bad), MAP_TYPE);
         assertThat(badRes.getStatusCode().value()).isEqualTo(400);
 
         // 7b. Valid signature replaying capture of an already-PAID order → 200, no stock change
         HttpHeaders good = json(null);
         good.set("X-Razorpay-Signature", SignatureUtil.hmacSha256Hex(payload, WEBHOOK_SECRET));
         good.set("X-Razorpay-Event-Id", "evt_replay_001");
-        ResponseEntity<Map> okRes = rest.exchange("/payments/webhook", HttpMethod.POST,
-            new HttpEntity<>(payload, good), Map.class);
+        ResponseEntity<Map<String, Object>> okRes = rest.exchange("/payments/webhook", HttpMethod.POST,
+            new HttpEntity<>(payload, good), MAP_TYPE);
         assertThat(okRes.getStatusCode().value()).isEqualTo(200);
 
         // 7c. Same event id delivered again → deduped at the ledger, still 200
         HttpHeaders dup = json(null);
         dup.set("X-Razorpay-Signature", SignatureUtil.hmacSha256Hex(payload, WEBHOOK_SECRET));
         dup.set("X-Razorpay-Event-Id", "evt_replay_001");
-        ResponseEntity<Map> dupRes = rest.exchange("/payments/webhook", HttpMethod.POST,
-            new HttpEntity<>(payload, dup), Map.class);
+        ResponseEntity<Map<String, Object>> dupRes = rest.exchange("/payments/webhook", HttpMethod.POST,
+            new HttpEntity<>(payload, dup), MAP_TYPE);
         assertThat(dupRes.getStatusCode().value()).isEqualTo(200);
 
         assertThat(variantStock()).isEqualTo(stockBefore);

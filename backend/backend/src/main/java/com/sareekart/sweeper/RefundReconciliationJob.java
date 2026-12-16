@@ -1,6 +1,5 @@
 package com.sareekart.sweeper;
 
-import com.sareekart.config.RefundReconciliationProperties;
 import com.sareekart.service.RefundReconciliationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

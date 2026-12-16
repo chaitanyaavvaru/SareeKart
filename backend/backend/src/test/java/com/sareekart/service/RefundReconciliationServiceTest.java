@@ -1,7 +1,6 @@
 package com.sareekart.service;
 
 import com.sareekart.client.RazorpayGateway;
-import com.sareekart.config.RazorpayProperties;
 import com.sareekart.config.RefundReconciliationProperties;
 import com.sareekart.dto.payment.RazorpayRefundResponse;
 import com.sareekart.entity.Order;
@@ -13,6 +12,7 @@ import com.sareekart.entity.enums.PaymentMethod;
 import com.sareekart.entity.enums.PaymentStatus;
 import com.sareekart.entity.enums.RefundStatus;
 import com.sareekart.repository.RefundRepository;
+import com.sareekart.util.NullSafety;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,16 +20,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.lang.NonNull;
 
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -62,9 +61,17 @@ class RefundReconciliationServiceTest {
         service = new RefundReconciliationService(properties, refundRepository,
             gatewayProvider, refundService, anomalyRecorder,
             new ObjectProvider<>() {
-                @Override public RefundReconciliationService getObject() { return service; }
+                @Override @NonNull public RefundReconciliationService getObject() {
+                    return NullSafety.requirePresent(service, "RefundReconciliationService");
+                }
                 @Override public RefundReconciliationService getIfAvailable() { return service; }
             });
+    }
+
+    @SuppressWarnings("null")
+    @NonNull
+    private static Refund anyRefund() {
+        return any(Refund.class);
     }
 
     // ── fixtures ─────────────────────────────────────────────────────────────
@@ -90,10 +97,11 @@ class RefundReconciliationServiceTest {
     }
 
     private void lockFixture(Refund r) {
-        lenient().when(refundRepository.findById(r.getId())).thenReturn(Optional.of(r));
+        lenient().when(refundRepository.findById(NullSafety.requirePresent(r.getId(), "refundId")))
+            .thenReturn(Optional.of(r));
         lenient().when(refundRepository.lockPayment(r.getPayment().getId()))
             .thenReturn(Optional.of(r.getPayment()));
-        lenient().when(refundRepository.save(any(Refund.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(refundRepository.save(anyRefund())).thenAnswer(inv -> inv.getArgument(0));
     }
 
     private RazorpayRefundResponse remote(String status, long amountPaise) {
@@ -243,8 +251,4 @@ class RefundReconciliationServiceTest {
             org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
             org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
-
-    // matcher helper
-    private static <T> T mEq(T value) { return org.mockito.ArgumentMatchers.eq(value); }
-
 }

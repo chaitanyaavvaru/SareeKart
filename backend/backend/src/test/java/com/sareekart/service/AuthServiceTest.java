@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.lang.NonNull;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -38,6 +39,18 @@ import static org.mockito.Mockito.when;
  */
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
+
+    @SuppressWarnings("null")
+    @NonNull
+    private static User anyUser() {
+        return any(User.class);
+    }
+
+    @SuppressWarnings("null")
+    @NonNull
+    private static User captureUser(ArgumentCaptor<User> captor) {
+        return captor.capture();
+    }
 
     @Mock private UserRepository userRepository;
     @Mock private RoleRepository roleRepository;
@@ -72,7 +85,7 @@ class AuthServiceTest {
         when(userRepository.existsByEmail(request.getEmail())).thenReturn(false);
         when(roleRepository.findByName(RoleName.ROLE_CUSTOMER)).thenReturn(Optional.of(customerRole));
         when(passwordEncoder.encode("sareeSecret1")).thenReturn("$encoded$");
-        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.save(anyUser())).thenAnswer(inv -> inv.getArgument(0));
         when(jwtTokenProvider.generateTokenFromUsername(any(), any())).thenReturn("jwt-token");
 
         var response = authService.register(request);
@@ -82,9 +95,9 @@ class AuthServiceTest {
         assertThat(response.getUser().getRoles()).containsExactly("ROLE_CUSTOMER");
 
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
-        verify(userRepository).save(captor.capture());
+        verify(userRepository).save(captureUser(captor));
         assertThat(captor.getValue().getPassword()).isEqualTo("$encoded$");
-        assertThat(captor.getValue().getRoles()).extracting(Role::getName)
+        assertThat(captor.getValue().getRoles()).extracting(role -> role.getName())
             .containsExactly(RoleName.ROLE_CUSTOMER);
     }
 
@@ -97,7 +110,7 @@ class AuthServiceTest {
             .isInstanceOf(BadRequestException.class)
             .hasMessageContaining("already registered");
 
-        verify(userRepository, never()).save(any());
+        verify(userRepository, never()).save(anyUser());
     }
 
     @Test
@@ -121,7 +134,7 @@ class AuthServiceTest {
         when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
             .thenReturn(auth);
         when(userRepository.findByEmailWithRoles("asha@example.com")).thenReturn(Optional.of(user));
-        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.save(anyUser())).thenAnswer(inv -> inv.getArgument(0));
         when(jwtTokenProvider.generateToken(auth)).thenReturn("login-jwt");
 
         var response = authService.login(request);
@@ -158,6 +171,6 @@ class AuthServiceTest {
             .isInstanceOf(BadRequestException.class)
             .hasMessageContaining("incorrect");
 
-        verify(userRepository, never()).save(any());
+        verify(userRepository, never()).save(anyUser());
     }
 }

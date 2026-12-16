@@ -13,6 +13,7 @@ import com.sareekart.repository.OrderItemRepository;
 import com.sareekart.repository.ProductRepository;
 import com.sareekart.repository.ReviewRepository;
 import com.sareekart.repository.UserRepository;
+import com.sareekart.util.NullSafety;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -38,10 +39,11 @@ public class ReviewService {
 
     @Transactional(readOnly = true)
     public List<ReviewResponse> getReviewsForProduct(Long productId) {
-        if (!productRepository.existsById(productId)) {
-            throw new ResourceNotFoundException("Product", "id", productId);
+        Long nonNullProductId = NullSafety.requireNonNull(productId, "productId");
+        if (!productRepository.existsById(nonNullProductId)) {
+            throw new ResourceNotFoundException("Product", "id", nonNullProductId);
         }
-        return reviewRepository.findByProductIdAndApprovedTrueOrderByCreatedAtDesc(productId)
+        return reviewRepository.findByProductIdAndApprovedTrueOrderByCreatedAtDesc(nonNullProductId)
                 .stream()
                 .map(ReviewResponse::from)
                 .collect(Collectors.toList());
@@ -49,21 +51,23 @@ public class ReviewService {
 
     @Transactional(readOnly = true)
     public Page<ReviewResponse> getReviewsForProduct(Long productId, Pageable pageable) {
-        if (!productRepository.existsById(productId)) {
-            throw new ResourceNotFoundException("Product", "id", productId);
+        Long nonNullProductId = NullSafety.requireNonNull(productId, "productId");
+        if (!productRepository.existsById(nonNullProductId)) {
+            throw new ResourceNotFoundException("Product", "id", nonNullProductId);
         }
-        return reviewRepository.findByProductIdAndApprovedTrue(productId, pageable)
+        return reviewRepository.findByProductIdAndApprovedTrue(nonNullProductId, pageable)
                 .map(ReviewResponse::from);
     }
 
     @Transactional(readOnly = true)
     public ProductRatingSummary getProductRatingSummary(Long productId) {
-        if (!productRepository.existsById(productId)) {
-            throw new ResourceNotFoundException("Product", "id", productId);
+        Long nonNullProductId = NullSafety.requireNonNull(productId, "productId");
+        if (!productRepository.existsById(nonNullProductId)) {
+            throw new ResourceNotFoundException("Product", "id", nonNullProductId);
         }
-        Double avg = reviewRepository.averageRatingByProductId(productId);
-        long total = reviewRepository.countByProductIdAndApprovedTrue(productId);
-        List<Object[]> counts = reviewRepository.countReviewsByRatingGrouped(productId);
+        Double avg = reviewRepository.averageRatingByProductId(nonNullProductId);
+        long total = reviewRepository.countByProductIdAndApprovedTrue(nonNullProductId);
+        List<Object[]> counts = reviewRepository.countReviewsByRatingGrouped(nonNullProductId);
 
         Map<Integer, Long> distribution = new HashMap<>();
         for (int i = 1; i <= 5; i++) {
@@ -90,8 +94,9 @@ public class ReviewService {
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "email", userEmail));
 
-        Product product = productRepository.findById(productId)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", "id", productId));
+        Long nonNullProductId = NullSafety.requireNonNull(productId, "productId");
+        Product product = productRepository.findById(nonNullProductId)
+                .orElseThrow(() -> new ResourceNotFoundException("Product", "id", nonNullProductId));
 
         // Check if user has purchased this product (verified buyer check)
         List<OrderItem> purchasedItems = orderItemRepository.findCompletedItemsByUserAndProduct(user.getId(), productId);
@@ -121,8 +126,9 @@ public class ReviewService {
 
     @Transactional
     public void deleteReview(Long reviewId, String userEmail, boolean isAdmin) {
-        Review review = reviewRepository.findById(reviewId)
-                .orElseThrow(() -> new ResourceNotFoundException("Review", "id", reviewId));
+        Long nonNullReviewId = NullSafety.requireNonNull(reviewId, "reviewId");
+        Review review = reviewRepository.findById(nonNullReviewId)
+                .orElseThrow(() -> new ResourceNotFoundException("Review", "id", nonNullReviewId));
 
         if (!isAdmin) {
             User user = userRepository.findByEmail(userEmail)
@@ -132,7 +138,7 @@ public class ReviewService {
             }
         }
 
-        reviewRepository.delete(review);
+        reviewRepository.delete(NullSafety.requirePresent(review, "Review must not be null"));
         log.info("Deleted review id={} requested by user={} (isAdmin={})", reviewId, userEmail, isAdmin);
     }
 }

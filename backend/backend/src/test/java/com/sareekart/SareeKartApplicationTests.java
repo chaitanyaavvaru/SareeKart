@@ -1,10 +1,12 @@
 package com.sareekart;
 
+import com.sareekart.util.NullSafety;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -13,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -29,15 +32,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class SareeKartApplicationTests {
 
+    private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE =
+        new ParameterizedTypeReference<>() {};
+
     @Autowired
     private TestRestTemplate rest;
 
     @Test
     @DisplayName("context loads and health endpoint is public")
     void contextLoadsAndHealthIsPublic() {
-        ResponseEntity<Map> response = rest.getForEntity("/health", Map.class);
+        ResponseEntity<Map<String, Object>> response =
+            rest.exchange("/health", HttpMethod.GET, null, MAP_TYPE);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).containsEntry("status", "UP");
+        assertThat(Objects.requireNonNull(response.getBody())).containsEntry("status", "UP");
     }
 
     @Test
@@ -70,24 +77,25 @@ class SareeKartApplicationTests {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
 
-        ResponseEntity<Map> login = rest.exchange(
+        ResponseEntity<Map<String, Object>> login = rest.exchange(
             "/auth/login",
             HttpMethod.POST,
             new HttpEntity<>(Map.of(
                 "email", "admin@sareekart.com",
                 "password", "admin123"), headers),
-            Map.class);
+            MAP_TYPE);
 
         assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
-        String token = ((Map<?, ?>) login.getBody().get("data")).get("token").toString();
+        Map<String, Object> loginBody = Objects.requireNonNull(login.getBody());
+        String token = ((Map<?, ?>) Objects.requireNonNull(loginBody.get("data"))).get("token").toString();
         assertThat(token).isNotBlank();
 
         HttpHeaders authed = new HttpHeaders();
-        authed.setBearerAuth(token);
-        ResponseEntity<Map> dashboard = rest.exchange(
-            "/admin/dashboard", HttpMethod.GET, new HttpEntity<>(authed), Map.class);
+        authed.setBearerAuth(NullSafety.requirePresent(token, "token"));
+        ResponseEntity<Map<String, Object>> dashboard = rest.exchange(
+            "/admin/dashboard", HttpMethod.GET, new HttpEntity<>(authed), MAP_TYPE);
 
         assertThat(dashboard.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(dashboard.getBody().get("success")).isEqualTo(true);
+        assertThat(Objects.requireNonNull(dashboard.getBody()).get("success")).isEqualTo(true);
     }
 }

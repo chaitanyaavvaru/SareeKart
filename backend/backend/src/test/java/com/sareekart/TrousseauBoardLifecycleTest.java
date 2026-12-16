@@ -9,6 +9,7 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -17,9 +18,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.sareekart.client.RazorpayGateway;
+import com.sareekart.util.NullSafety;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -40,6 +44,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class TrousseauBoardLifecycleTest {
 
+    private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE =
+        new ParameterizedTypeReference<>() {};
+
     @Autowired private TestRestTemplate rest;
     @MockitoBean private RazorpayGateway razorpayGateway;
 
@@ -55,21 +62,35 @@ public class TrousseauBoardLifecycleTest {
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
+    private static Map<String, Object> toStringKeyMap(Object raw) {
+        assertThat(raw).isInstanceOf(Map.class);
+        Map<?, ?> rawMap = (Map<?, ?>) raw;
+        Map<String, Object> result = new LinkedHashMap<>(rawMap.size());
+        rawMap.forEach((k, v) -> result.put(String.valueOf(k), v));
+        return result;
+    }
+
     private String login(String email, String password) {
-        Map<?, ?> res = rest.postForObject("/auth/login",
-                Map.of("email", email, "password", password), Map.class);
-        Map<?, ?> data = (Map<?, ?>) res.get("data");
-        return (String) data.get("token");
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
+                "/auth/login", HttpMethod.POST,
+                new HttpEntity<>(NullSafety.requirePresent(Map.of("email", email, "password", password), "login payload")),
+                MAP_TYPE);
+        Map<String, Object> d = data(res);
+        return (String) d.get("token");
     }
 
     private String register(String email, String password, String firstName, String lastName) {
-        Map<?, ?> res = rest.postForObject("/auth/register",
-                Map.of("email", email, "password", password,
-                       "firstName", firstName, "lastName", lastName),
-                Map.class);
-        if (res != null && Boolean.TRUE.equals(res.get("success"))) {
-            Map<?, ?> data = (Map<?, ?>) res.get("data");
-            return (String) data.get("token");
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
+                "/auth/register", HttpMethod.POST,
+                new HttpEntity<>(NullSafety.requirePresent(
+                        Map.of("email", email, "password", password,
+                               "firstName", firstName, "lastName", lastName),
+                        "register payload")),
+                MAP_TYPE);
+        Map<String, Object> body = res.getBody();
+        if (body != null && Boolean.TRUE.equals(body.get("success"))) {
+            Map<String, Object> d = toStringKeyMap(body.get("data"));
+            return (String) d.get("token");
         }
         // Already registered — just login
         return login(email, password);
@@ -88,9 +109,9 @@ public class TrousseauBoardLifecycleTest {
         return new HttpEntity<>(h);
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> data(Map<?, ?> response) {
-        return (Map<String, Object>) response.get("data");
+    private Map<String, Object> data(ResponseEntity<Map<String, Object>> response) {
+        Map<String, Object> body = Objects.requireNonNull(response.getBody(), "Response body must not be null");
+        return toStringKeyMap(body.get("data"));
     }
 
     // ── setup ─────────────────────────────────────────────────────────────────
@@ -110,7 +131,7 @@ public class TrousseauBoardLifecycleTest {
 
     @Test @Order(0) @DisplayName("Seed a test product via admin API")
     void seedProduct() {
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
                 "/admin/products", HttpMethod.POST,
                 auth(Map.of(
                         "name", "Trousseau Test Saree",
@@ -129,9 +150,9 @@ public class TrousseauBoardLifecycleTest {
                                 "price", 4999,
                                 "active", true
                         ))
-                ), adminToken), Map.class);
+                ), adminToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isIn(200, 201);
-        Map<String, Object> d = data(res.getBody());
+        Map<String, Object> d = data(res);
         productId = ((Number) d.get("id")).longValue();
         assertThat(productId).isPositive();
     }
@@ -140,11 +161,11 @@ public class TrousseauBoardLifecycleTest {
 
     @Test @Order(1) @DisplayName("Create trousseau board")
     void createBoard() {
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
                 "/trousseau/boards", HttpMethod.POST,
-                auth(Map.of("title", "My Wedding Trousseau 2025"), customerToken), Map.class);
+                auth(Map.of("title", "My Wedding Trousseau 2025"), customerToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(201);
-        Map<String, Object> d = data(res.getBody());
+        Map<String, Object> d = data(res);
         assertThat(d).containsKey("id");
         boardId = ((Number) d.get("id")).longValue();
         assertThat(d.get("title")).isEqualTo("My Wedding Trousseau 2025");
@@ -153,43 +174,43 @@ public class TrousseauBoardLifecycleTest {
 
     @Test @Order(2) @DisplayName("Cannot create a second active board")
     void cannotCreateDuplicateBoard() {
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
                 "/trousseau/boards", HttpMethod.POST,
-                auth(Map.of("title", "Duplicate Board"), customerToken), Map.class);
+                auth(Map.of("title", "Duplicate Board"), customerToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(400);
     }
 
     @Test @Order(3) @DisplayName("Get my active board")
     void getMyBoard() {
-        ResponseEntity<Map> res = rest.exchange(
-                "/trousseau/boards/mine", HttpMethod.GET, authGet(customerToken), Map.class);
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
+                "/trousseau/boards/mine", HttpMethod.GET, authGet(customerToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
-        Map<String, Object> d = data(res.getBody());
+        Map<String, Object> d = data(res);
         assertThat(d.get("id")).isEqualTo(boardId.intValue());
     }
 
     @Test @Order(4) @DisplayName("Update board title")
     void updateBoard() {
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
                 "/trousseau/boards/" + boardId, HttpMethod.PUT,
-                auth(Map.of("title", "Updated Trousseau 2025"), customerToken), Map.class);
+                auth(Map.of("title", "Updated Trousseau 2025"), customerToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
-        assertThat(data(res.getBody()).get("title")).isEqualTo("Updated Trousseau 2025");
+        assertThat(data(res).get("title")).isEqualTo("Updated Trousseau 2025");
     }
 
     @Test @Order(5) @DisplayName("Other customer cannot update board (403 or 404)")
     void otherCustomerCannotUpdateBoard() {
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
                 "/trousseau/boards/" + boardId, HttpMethod.PUT,
-                auth(Map.of("title", "Hijacked"), otherToken), Map.class);
+                auth(Map.of("title", "Hijacked"), otherToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isIn(403, 404);
     }
 
     @Test @Order(6) @DisplayName("Other customer cannot subscribe to another customer's SSE stream (403 or 404)")
     void otherCustomerCannotStreamBoard() {
         HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(otherToken);
-        headers.setAccept(List.of(MediaType.TEXT_EVENT_STREAM));
+        headers.setBearerAuth(NullSafety.requirePresent(otherToken, "otherToken"));
+        headers.setAccept(NullSafety.requirePresent(List.of(MediaType.TEXT_EVENT_STREAM), "accept headers"));
         ResponseEntity<String> res = rest.exchange(
                 "/trousseau/boards/" + boardId + "/stream", HttpMethod.GET,
                 new HttpEntity<>(headers), String.class);
@@ -200,11 +221,11 @@ public class TrousseauBoardLifecycleTest {
 
     @Test @Order(10) @DisplayName("Add ceremony to board")
     void addCeremony() {
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
                 "/trousseau/boards/" + boardId + "/ceremonies", HttpMethod.POST,
-                auth(Map.of("name", "Wedding Day", "ceremonyType", "WEDDING"), customerToken), Map.class);
+                auth(Map.of("name", "Wedding Day", "ceremonyType", "WEDDING"), customerToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(201);
-        Map<String, Object> d = data(res.getBody());
+        Map<String, Object> d = data(res);
         assertThat(d).containsKey("id");
         ceremonyId = ((Number) d.get("id")).longValue();
         assertThat(d.get("ceremonyType")).isEqualTo("WEDDING");
@@ -215,12 +236,12 @@ public class TrousseauBoardLifecycleTest {
     @Test @Order(20) @DisplayName("Add valid product to ceremony")
     void addValidItem() {
         assertThat(productId).as("productId must be seeded in @Order(0)").isNotNull();
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
                 "/trousseau/boards/" + boardId + "/ceremonies/" + ceremonyId + "/items",
                 HttpMethod.POST,
-                auth(Map.of("productId", productId, "quantity", 1), customerToken), Map.class);
+                auth(Map.of("productId", productId, "quantity", 1), customerToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(201);
-        Map<String, Object> d = data(res.getBody());
+        Map<String, Object> d = data(res);
         assertThat(d).containsKey("id");
         itemId = ((Number) d.get("id")).longValue();
         assertThat(((Number) d.get("productId")).longValue()).isEqualTo(productId);
@@ -228,19 +249,19 @@ public class TrousseauBoardLifecycleTest {
 
     @Test @Order(21) @DisplayName("Cannot add same product twice to ceremony")
     void cannotAddDuplicateItem() {
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
                 "/trousseau/boards/" + boardId + "/ceremonies/" + ceremonyId + "/items",
                 HttpMethod.POST,
-                auth(Map.of("productId", productId, "quantity", 1), customerToken), Map.class);
+                auth(Map.of("productId", productId, "quantity", 1), customerToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(400);
     }
 
     @Test @Order(22) @DisplayName("Non-existent product is rejected (404)")
     void nonExistentProductRejected() {
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
                 "/trousseau/boards/" + boardId + "/ceremonies/" + ceremonyId + "/items",
                 HttpMethod.POST,
-                auth(Map.of("productId", 999999, "quantity", 1), customerToken), Map.class);
+                auth(Map.of("productId", 999999, "quantity", 1), customerToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(404);
     }
 
@@ -248,11 +269,11 @@ public class TrousseauBoardLifecycleTest {
 
     @Test @Order(30) @DisplayName("Add collaborator and receive share token")
     void addCollaborator() {
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
                 "/trousseau/boards/" + boardId + "/collaborators", HttpMethod.POST,
-                auth(Map.of("name", "Amma", "phone", "+919876543210"), customerToken), Map.class);
+                auth(Map.of("name", "Amma", "phone", "+919876543210"), customerToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(201);
-        Map<String, Object> d = data(res.getBody());
+        Map<String, Object> d = data(res);
         collaboratorId = ((Number) d.get("id")).longValue();
         shareToken = (String) d.get("shareToken");
         assertThat(shareToken).isNotBlank().hasSize(64);
@@ -263,16 +284,16 @@ public class TrousseauBoardLifecycleTest {
 
     @Test @Order(31) @DisplayName("Public share token returns board view (no auth required)")
     void publicShareView() {
-        ResponseEntity<Map> res = rest.getForEntity(
-                "/trousseau/share/" + shareToken, Map.class);
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
+                "/trousseau/share/" + shareToken, HttpMethod.GET, null, MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
-        assertThat(data(res.getBody()).get("id")).isEqualTo(boardId.intValue());
+        assertThat(data(res).get("id")).isEqualTo(boardId.intValue());
     }
 
     @Test @Order(32) @DisplayName("Invalid share token is rejected (400)")
     void invalidShareTokenRejected() {
-        ResponseEntity<Map> res = rest.getForEntity(
-                "/trousseau/share/invalid-token-xyz", Map.class);
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
+                "/trousseau/share/invalid-token-xyz", HttpMethod.GET, null, MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(400);
     }
 
@@ -280,23 +301,21 @@ public class TrousseauBoardLifecycleTest {
 
     @Test @Order(40) @DisplayName("Cast LOVE vote via share token")
     void castVote() {
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
                 "/trousseau/share/" + shareToken + "/vote/" + itemId, HttpMethod.POST,
-                auth(Map.of("reaction", "LOVE"), null), Map.class);
+                auth(Map.of("reaction", "LOVE"), null), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> counts = (Map<String, Object>) data(res.getBody()).get("voteCounts");
+        Map<String, Object> counts = toStringKeyMap(data(res).get("voteCounts"));
         assertThat(((Number) counts.get("LOVE")).longValue()).isEqualTo(1L);
     }
 
     @Test @Order(41) @DisplayName("Duplicate vote updates reaction (idempotent upsert)")
     void duplicateVoteUpdatesReaction() {
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
                 "/trousseau/share/" + shareToken + "/vote/" + itemId, HttpMethod.POST,
-                auth(Map.of("reaction", "SKIP"), null), Map.class);
+                auth(Map.of("reaction", "SKIP"), null), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> counts = (Map<String, Object>) data(res.getBody()).get("voteCounts");
+        Map<String, Object> counts = toStringKeyMap(data(res).get("voteCounts"));
         assertThat(((Number) counts.get("LOVE")).longValue()).isEqualTo(0L);
         assertThat(((Number) counts.get("SKIP")).longValue()).isEqualTo(1L);
     }
@@ -305,12 +324,12 @@ public class TrousseauBoardLifecycleTest {
 
     @Test @Order(50) @DisplayName("Convert ceremony items to cart")
     void convertToCart() {
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
                 "/trousseau/boards/" + boardId + "/ceremonies/" + ceremonyId + "/cart",
                 HttpMethod.POST,
-                auth(Map.of("itemIds", List.of(itemId)), customerToken), Map.class);
+                auth(Map.of("itemIds", List.of(itemId)), customerToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
-        Map<String, Object> d = data(res.getBody());
+        Map<String, Object> d = data(res);
         assertThat(((Number) d.get("convertedCount")).intValue()).isGreaterThanOrEqualTo(1);
     }
 
@@ -320,10 +339,10 @@ public class TrousseauBoardLifecycleTest {
     void revokeCollaborator() {
         rest.exchange(
                 "/trousseau/boards/" + boardId + "/collaborators/" + collaboratorId,
-                HttpMethod.DELETE, authGet(customerToken), Map.class);
+                HttpMethod.DELETE, authGet(customerToken), MAP_TYPE);
         // Revoked token returns 400
-        ResponseEntity<Map> res = rest.getForEntity(
-                "/trousseau/share/" + shareToken, Map.class);
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
+                "/trousseau/share/" + shareToken, HttpMethod.GET, null, MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(400);
     }
 
@@ -331,16 +350,16 @@ public class TrousseauBoardLifecycleTest {
 
     @Test @Order(90) @DisplayName("Archive board")
     void archiveBoard() {
-        ResponseEntity<Map> res = rest.exchange(
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
                 "/trousseau/boards/" + boardId, HttpMethod.DELETE,
-                authGet(customerToken), Map.class);
+                authGet(customerToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
     }
 
     @Test @Order(91) @DisplayName("After archive, getMyBoard returns 404")
     void archivedBoardNotFound() {
-        ResponseEntity<Map> res = rest.exchange(
-                "/trousseau/boards/mine", HttpMethod.GET, authGet(customerToken), Map.class);
+        ResponseEntity<Map<String, Object>> res = rest.exchange(
+                "/trousseau/boards/mine", HttpMethod.GET, authGet(customerToken), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(404);
     }
 }

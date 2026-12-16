@@ -12,7 +12,6 @@ import com.sareekart.entity.Order;
 import com.sareekart.entity.OrderItem;
 import com.sareekart.entity.Payment;
 import com.sareekart.entity.Product;
-import com.sareekart.entity.ProductImage;
 import com.sareekart.entity.ProductVariant;
 import com.sareekart.entity.User;
 import com.sareekart.entity.enums.OrderStatus;
@@ -26,6 +25,7 @@ import com.sareekart.repository.CartItemRepository;
 import com.sareekart.repository.OrderRepository;
 import com.sareekart.repository.PaymentRepository;
 import com.sareekart.repository.UserRepository;
+import com.sareekart.util.NullSafety;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -74,8 +74,8 @@ public class OrderService {
         // summary math: 5% GST on (subtotal - discount), flat ₹150 shipping,
         // free at or above ₹5000.
         BigDecimal subtotal = cartItems.stream()
-            .map(CartItem::getTotalPrice)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+            .map(i -> i.getTotalPrice())
+            .reduce(BigDecimal.ZERO, (a, b) -> a.add(b));
 
         // Coupon resolution — server-side only. The browser sends a CODE,
         // never amounts. Authoritative quota reservation happens post-save
@@ -135,9 +135,9 @@ public class OrderService {
             String imageUrl = null;
             if (product.getImages() != null && !product.getImages().isEmpty()) {
                 imageUrl = product.getImages().stream()
-                    .filter(ProductImage::getIsPrimary)
+                    .filter(img -> Boolean.TRUE.equals(img.getIsPrimary()))
                     .findFirst()
-                    .map(ProductImage::getUrl)
+                    .map(img -> img.getUrl())
                     .orElse(product.getImages().get(0).getUrl());
             }
             
@@ -199,9 +199,10 @@ public class OrderService {
     public OrderResponse getOrderById(String userEmail, Long orderId) {
         User user = userRepository.findByEmail(userEmail)
             .orElseThrow(() -> new ResourceNotFoundException("User", "email", userEmail));
-        
-        Order order = orderRepository.findById(orderId)
-            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
+
+        Long nonNullOrderId = NullSafety.requireNonNull(orderId, "orderId");
+        Order order = orderRepository.findById(nonNullOrderId)
+            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", nonNullOrderId));
 
         if (!order.getUser().getId().equals(user.getId())) {
             throw new BadRequestException("Order does not belong to user");
@@ -229,9 +230,10 @@ public class OrderService {
     public OrderResponse cancelOrder(String userEmail, Long orderId) {
         User user = userRepository.findByEmail(userEmail)
             .orElseThrow(() -> new ResourceNotFoundException("User", "email", userEmail));
-        
-        Order order = orderRepository.findById(orderId)
-            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
+
+        Long nonNullOrderId = NullSafety.requireNonNull(orderId, "orderId");
+        Order order = orderRepository.findById(nonNullOrderId)
+            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", nonNullOrderId));
 
         if (!order.getUser().getId().equals(user.getId())) {
             throw new BadRequestException("Order does not belong to user");
@@ -272,8 +274,9 @@ public class OrderService {
 
     @Transactional
     public OrderResponse updateOrderStatus(Long orderId, OrderStatus status) {
-        Order order = orderRepository.findById(orderId)
-            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
+        Long nonNullOrderId = NullSafety.requireNonNull(orderId, "orderId");
+        Order order = orderRepository.findById(nonNullOrderId)
+            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", nonNullOrderId));
 
         OrderStatus oldStatus = order.getStatus();
         order.setStatus(status);
@@ -283,6 +286,7 @@ public class OrderService {
             case SHIPPED -> order.setShippedAt(LocalDateTime.now());
             case DELIVERED -> order.setDeliveredAt(LocalDateTime.now());
             case CANCELLED -> order.setCancelledAt(LocalDateTime.now());
+            case PENDING, PROCESSING, RETURNED -> {}
         }
 
         order = orderRepository.save(order);
@@ -292,8 +296,9 @@ public class OrderService {
 
     @Transactional
     public OrderResponse updateShipmentTracking(Long orderId, ShipmentTrackingRequest request) {
-        Order order = orderRepository.findById(orderId)
-            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
+        Long nonNullOrderId = NullSafety.requireNonNull(orderId, "orderId");
+        Order order = orderRepository.findById(nonNullOrderId)
+            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", nonNullOrderId));
 
         order.setCourierName(request.getCourierName() != null ? request.getCourierName().trim() : null);
         order.setTrackingNumber(request.getTrackingNumber() != null ? request.getTrackingNumber().trim() : null);
@@ -317,8 +322,9 @@ public class OrderService {
         User user = userRepository.findByEmail(userEmail)
             .orElseThrow(() -> new ResourceNotFoundException("User", "email", userEmail));
 
-        Order order = orderRepository.findById(orderId)
-            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
+        Long nonNullOrderId = NullSafety.requireNonNull(orderId, "orderId");
+        Order order = orderRepository.findById(nonNullOrderId)
+            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", nonNullOrderId));
 
         if (!order.getUser().getId().equals(user.getId())) {
             throw new BadRequestException("Order does not belong to user");
@@ -340,8 +346,9 @@ public class OrderService {
 
     @Transactional
     public OrderResponse decideReturn(Long orderId, ReturnDecisionRequest request, String adminEmail) {
-        Order order = orderRepository.findById(orderId)
-            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
+        Long nonNullOrderId = NullSafety.requireNonNull(orderId, "orderId");
+        Order order = orderRepository.findById(nonNullOrderId)
+            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", nonNullOrderId));
 
         if (order.getReturnStatus() != ReturnStatus.REQUESTED) {
             throw new BadRequestException("Order does not have a pending return request");
@@ -377,9 +384,10 @@ public class OrderService {
      * SHIPPING addresses for future one-tap reorders.
      */
     private Address resolveAddress(User user, OrderRequest request) {
-        if (request.getAddressId() != null) {
-            Address address = addressRepository.findById(request.getAddressId())
-                .orElseThrow(() -> new ResourceNotFoundException("Address", "id", request.getAddressId()));
+        Long addressId = request.getAddressId();
+        if (addressId != null) {
+            Address address = addressRepository.findById(addressId)
+                .orElseThrow(() -> new ResourceNotFoundException("Address", "id", addressId));
             if (!address.getUser().getId().equals(user.getId())) {
                 throw new BadRequestException("Address does not belong to user");
             }

@@ -36,6 +36,8 @@ import java.util.stream.Collectors;
 })
 public class User extends BaseEntity implements UserDetails {
 
+    private static final long serialVersionUID = 1L;
+
     @NotBlank
     @Email
     @Size(max = 255)

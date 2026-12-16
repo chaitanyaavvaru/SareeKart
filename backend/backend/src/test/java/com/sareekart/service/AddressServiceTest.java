@@ -5,7 +5,6 @@ import com.sareekart.dto.address.AddressResponse;
 import com.sareekart.entity.Address;
 import com.sareekart.entity.User;
 import com.sareekart.entity.enums.AddressType;
-import com.sareekart.exception.ResourceNotFoundException;
 import com.sareekart.repository.AddressRepository;
 import com.sareekart.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,12 +13,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.lang.NonNull;
 
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -71,12 +70,18 @@ class AddressServiceTest {
         assertThat(results.get(0).getIsDefault()).isTrue();
     }
 
+    @SuppressWarnings("null")
+    @NonNull
+    private static Address anyAddress() {
+        return any(Address.class);
+    }
+
     @Test
     @DisplayName("addAddress creates new address and handles default flag")
     void addAddress_success() {
         when(userRepository.findByEmail("customer@sareekart.com")).thenReturn(Optional.of(testUser));
         when(addressRepository.findByUserIdAndType(10L, AddressType.SHIPPING)).thenReturn(List.of());
-        when(addressRepository.save(any(Address.class))).thenAnswer(inv -> {
+        when(addressRepository.save(anyAddress())).thenAnswer(inv -> {
             Address a = inv.getArgument(0);
             a.setId(5L);
             return a;

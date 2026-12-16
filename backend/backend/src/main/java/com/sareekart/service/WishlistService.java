@@ -5,6 +5,7 @@ import com.sareekart.entity.Product;
 import com.sareekart.entity.User;
 import com.sareekart.entity.Wishlist;
 import com.sareekart.exception.ResourceNotFoundException;
+import com.sareekart.util.NullSafety;
 import com.sareekart.repository.ProductRepository;
 import com.sareekart.repository.UserRepository;
 import com.sareekart.repository.WishlistRepository;
@@ -37,7 +38,7 @@ public class WishlistService {
         User user = userRepository.findByEmail(userEmail)
             .orElseThrow(() -> new ResourceNotFoundException("User", "email", userEmail));
 
-        Product product = productRepository.findById(productId)
+        Product product = productRepository.findById(NullSafety.requireNonNull(productId, "productId"))
             .orElseThrow(() -> new ResourceNotFoundException("Product", "id", productId));
 
         if (wishlistRepository.existsByUserIdAndProductId(user.getId(), productId)) {

@@ -49,8 +49,10 @@ public class ProductRequest {
     @Size(max = 100)
     private String sku;
 
+    @Builder.Default
     private Boolean active = true;
 
+    @Builder.Default
     private Boolean featured = false;
 
     @Size(max = 255)
@@ -70,7 +72,9 @@ public class ProductRequest {
     public static class ProductImageRequest {
         private String url;
         private String altText;
+        @Builder.Default
         private Boolean isPrimary = false;
+        @Builder.Default
         private Integer sortOrder = 0;
     }
 
@@ -85,13 +89,16 @@ public class ProductRequest {
         @Size(max = 50)
         private String color;
 
+        @Builder.Default
         private Integer stockQuantity = 0;
 
+        @Builder.Default
         private BigDecimal priceAdjustment = BigDecimal.ZERO;
 
         @Size(max = 100)
         private String sku;
 
+        @Builder.Default
         private Boolean active = true;
     }
 }

@@ -1,5 +1,6 @@
 package com.sareekart.security;
 
+import com.sareekart.util.NullSafety;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,7 +23,7 @@ class JwtTokenProviderTest {
     void setUp() {
         provider = new JwtTokenProvider();
         ReflectionTestUtils.setField(provider, "jwtSecret", SECRET);
-        ReflectionTestUtils.setField(provider, "jwtExpirationMs", EXPIRATION_MS);
+        ReflectionTestUtils.setField(NullSafety.requirePresent(provider, "provider"), "jwtExpirationMs", EXPIRATION_MS);
         provider.init();
     }
 
@@ -61,7 +62,7 @@ class JwtTokenProviderTest {
     @Test
     @DisplayName("expired token fails validation")
     void rejectsExpiredToken() {
-        ReflectionTestUtils.setField(provider, "jwtExpirationMs", -1_000L);
+        ReflectionTestUtils.setField(NullSafety.requirePresent(provider, "provider"), "jwtExpirationMs", -1_000L);
         provider.init();
         String token = provider.generateTokenFromUsername("user@sareekart.com", "ROLE_CUSTOMER");
 

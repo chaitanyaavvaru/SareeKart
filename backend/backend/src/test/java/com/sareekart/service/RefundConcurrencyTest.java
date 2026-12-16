@@ -1,22 +1,25 @@
 package com.sareekart.service;
 
 import com.sareekart.client.RazorpayGateway;
+import com.sareekart.dto.payment.RazorpayOrderResponse;
 import com.sareekart.dto.payment.RazorpayRefundResponse;
+import com.sareekart.util.NullSafety;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -44,10 +47,12 @@ import static org.mockito.BDDMockito.given;
     })
 class RefundConcurrencyTest {
 
+    private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE =
+        new ParameterizedTypeReference<>() {};
     private static final String KEY_SECRET = "refund-race-secret";
     private static final String WEBHOOK_SECRET = "refund-race-whsec";
 
-    @Autowired private org.springframework.boot.test.web.client.TestRestTemplate rest;
+    @Autowired private TestRestTemplate rest;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @MockitoBean private RazorpayGateway razorpayGateway;
 
@@ -138,13 +143,19 @@ class RefundConcurrencyTest {
             + "\"payment\":{\"entity\":{\"id\":\"" + rzpPaymentId + "\"}}}}";
     }
 
-    @SuppressWarnings("unchecked")
+    private static Map<?, ?> dataMap(ResponseEntity<Map<String, Object>> res) {
+        Map<String, Object> body = Objects.requireNonNull(res.getBody(), "Response body must not be null");
+        Object data = body.get("data");
+        assertThat(data).isInstanceOf(Map.class);
+        return (Map<?, ?>) data;
+    }
+
     private String login(String email, String password) {
-        ResponseEntity<Map> res = rest.exchange("/auth/login", HttpMethod.POST,
+        ResponseEntity<Map<String, Object>> res = rest.exchange("/auth/login", HttpMethod.POST,
             new HttpEntity<>(Map.of("email", email, "password", password),
-                jsonHeaders()), Map.class);
+                jsonHeaders()), MAP_TYPE);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
-        return ((Map<?, ?>) res.getBody().get("data")).get("token").toString();
+        return Objects.requireNonNull(dataMap(res).get("token")).toString();
     }
 
     private HttpHeaders jsonHeaders() {
@@ -153,55 +164,53 @@ class RefundConcurrencyTest {
         return h;
     }
 
-    @SuppressWarnings("unchecked")
     private long seedProduct(String adminToken) {
         HttpHeaders h = jsonHeaders();
-        h.setBearerAuth(adminToken);
-        ResponseEntity<Map> res = rest.exchange("/admin/products", HttpMethod.POST,
+        h.setBearerAuth(NullSafety.requirePresent(adminToken, "adminToken"));
+        ResponseEntity<Map<String, Object>> res = rest.exchange("/admin/products", HttpMethod.POST,
             new HttpEntity<>(Map.of("name", "RaceRefund Saree", "categoryId", 1,
                     "basePrice", 1000, "sku", "SK-RF-RACE-" + System.nanoTime(),
                     "variants", List.of(Map.of("size","F","color","Gold","stockQuantity",20))),
-                h), Map.class);
-        return ((Number) ((Map<?, ?>) res.getBody().get("data")).get("id")).longValue();
+                h), MAP_TYPE);
+        return ((Number) Objects.requireNonNull(dataMap(res).get("id"))).longValue();
     }
 
     private long createAndPay(String customerToken, long productId) throws Exception {
         HttpHeaders authed = jsonHeaders();
-        authed.setBearerAuth(customerToken);
+        authed.setBearerAuth(NullSafety.requirePresent(customerToken, "customerToken"));
 
         rest.exchange("/cart/items", HttpMethod.POST,
-            new HttpEntity<>(Map.of("productId", productId, "quantity", 1), authed), Map.class);
-        ResponseEntity<Map> order = rest.exchange("/orders", HttpMethod.POST,
+            new HttpEntity<>(Map.of("productId", productId, "quantity", 1), authed), MAP_TYPE);
+        ResponseEntity<Map<String, Object>> order = rest.exchange("/orders", HttpMethod.POST,
             new HttpEntity<>(Map.of(
                 "shippingAddress", Map.of("fullName","R","phone","9876543210",
                     "streetAddress","1","city","Hyd","state","TS","pincode","500001"),
-                "paymentMethod","RAZORPAY"), authed), Map.class);
-        long orderId = ((Number) ((Map<?, ?>) order.getBody().get("data")).get("id")).longValue();
+                "paymentMethod","RAZORPAY"), authed), MAP_TYPE);
+        long orderId = ((Number) Objects.requireNonNull(dataMap(order).get("id"))).longValue();
 
         given(razorpayGateway.createOrder(anyString(), anyLong(), anyString()))
-            .willAnswer(inv -> com.sareekart.dto.payment.RazorpayOrderResponse.builder()
+            .willAnswer(inv -> RazorpayOrderResponse.builder()
                 .id("order_rfrace_" + orderId).amount(inv.getArgument(1, Long.class)).build());
-        ResponseEntity<Map> co = rest.exchange("/payments/create-order/" + orderId,
-            HttpMethod.POST, new HttpEntity<>(authed), Map.class);
-        String rzpOrderId = (String) ((Map<?, ?>) co.getBody().get("data")).get("razorpayOrderId");
+        ResponseEntity<Map<String, Object>> co = rest.exchange("/payments/create-order/" + orderId,
+            HttpMethod.POST, new HttpEntity<>(authed), MAP_TYPE);
+        String rzpOrderId = (String) dataMap(co).get("razorpayOrderId");
         String rzpPaymentId = "pay_rfrace_" + orderId;
 
         String sig = com.sareekart.security.SignatureUtil.hmacSha256Hex(
             rzpOrderId + "|" + rzpPaymentId, KEY_SECRET);
-        ResponseEntity<Map> verify = rest.exchange("/payments/verify", HttpMethod.POST,
+        ResponseEntity<Map<String, Object>> verify = rest.exchange("/payments/verify", HttpMethod.POST,
             new HttpEntity<>(Map.of("orderId", String.valueOf(orderId),
                     "razorpayOrderId", rzpOrderId, "razorpayPaymentId", rzpPaymentId,
-                    "razorpaySignature", sig), authed), Map.class);
+                    "razorpaySignature", sig), authed), MAP_TYPE);
         assertThat(verify.getStatusCode().value()).isEqualTo(200);
         return orderId;
     }
 
-    @SuppressWarnings("unchecked")
-    private ResponseEntity<Map> initiate(String adminToken, long orderId) {
+    private ResponseEntity<Map<String, Object>> initiate(String adminToken, long orderId) {
         HttpHeaders h = jsonHeaders();
-        h.setBearerAuth(adminToken);
+        h.setBearerAuth(NullSafety.requirePresent(adminToken, "adminToken"));
         return rest.exchange("/admin/orders/" + orderId + "/refund", HttpMethod.POST,
-            new HttpEntity<>(Map.of("reason", "race IT"), h), Map.class);
+            new HttpEntity<>(Map.of("reason", "race IT"), h), MAP_TYPE);
     }
 
     private int stock(long productId) {

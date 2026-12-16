@@ -7,6 +7,7 @@ import com.sareekart.repository.CouponRedemptionRepository;
 import com.sareekart.repository.CouponRepository;
 import com.sareekart.repository.OrderRepository;
 import com.sareekart.repository.UserRepository;
+import com.sareekart.util.NullSafety;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -82,7 +83,7 @@ class CouponConcurrencyTest {
             orderIds.add(txTemplate.execute(status -> {
                 Order o = new Order();
                 o.setOrderNumber("CONC" + (System.nanoTime() % 100000000L) + "S" + seq); // ≤20 chars
-                o.setUser(userRepository.getReferenceById(userId));
+                o.setUser(userRepository.getReferenceById(NullSafety.requirePresent(userId, "userId")));
                 o.setStatus(com.sareekart.entity.enums.OrderStatus.PENDING);
                 o.setSubtotal(new BigDecimal("500"));
                 o.setShippingAmount(BigDecimal.ZERO);
@@ -101,7 +102,7 @@ class CouponConcurrencyTest {
         final Map<Long, Order> shells = new java.util.HashMap<>();
         for (Long oid : orderIds) {
             Order o = txTemplate.execute(st -> {
-                Order loaded = orderRepository.findById(oid).orElseThrow();
+                Order loaded = orderRepository.findById(NullSafety.requirePresent(oid, "orderId")).orElseThrow();
                 loaded.getUser().getEmail(); // force-initialize lazy owner
                 return loaded;
             });

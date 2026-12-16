@@ -1,7 +1,6 @@
 package com.sareekart.dto.trousseau;
 
 import com.sareekart.entity.TrousseauItem;
-import com.sareekart.entity.TrousseauVote;
 import com.sareekart.entity.enums.VoteReaction;
 import lombok.Builder;
 import lombok.Data;

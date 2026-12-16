@@ -8,6 +8,7 @@ import com.sareekart.entity.enums.AddressType;
 import com.sareekart.exception.ResourceNotFoundException;
 import com.sareekart.repository.AddressRepository;
 import com.sareekart.repository.UserRepository;
+import com.sareekart.util.NullSafety;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -82,11 +83,12 @@ public class AddressService {
         User user = userRepository.findByEmail(userEmail)
             .orElseThrow(() -> new ResourceNotFoundException("User", "email", userEmail));
 
-        Address address = addressRepository.findById(addressId)
-            .orElseThrow(() -> new ResourceNotFoundException("Address", "id", addressId));
+        Long nonNullAddressId = NullSafety.requireNonNull(addressId, "addressId");
+        Address address = addressRepository.findById(nonNullAddressId)
+            .orElseThrow(() -> new ResourceNotFoundException("Address", "id", nonNullAddressId));
 
         if (!address.getUser().getId().equals(user.getId())) {
-            throw new ResourceNotFoundException("Address", "id", addressId);
+            throw new ResourceNotFoundException("Address", "id", nonNullAddressId);
         }
 
         // If this is set as default, unset other defaults of same type
@@ -121,14 +123,15 @@ public class AddressService {
         User user = userRepository.findByEmail(userEmail)
             .orElseThrow(() -> new ResourceNotFoundException("User", "email", userEmail));
 
-        Address address = addressRepository.findById(addressId)
-            .orElseThrow(() -> new ResourceNotFoundException("Address", "id", addressId));
+        Long nonNullAddressId = NullSafety.requireNonNull(addressId, "addressId");
+        Address address = addressRepository.findById(nonNullAddressId)
+            .orElseThrow(() -> new ResourceNotFoundException("Address", "id", nonNullAddressId));
 
         if (!address.getUser().getId().equals(user.getId())) {
-            throw new ResourceNotFoundException("Address", "id", addressId);
+            throw new ResourceNotFoundException("Address", "id", nonNullAddressId);
         }
 
-        addressRepository.delete(address);
+        addressRepository.delete(NullSafety.requirePresent(address, "Address must not be null"));
         log.info("Deleted address for user: {}", userEmail);
     }
 
@@ -137,11 +140,12 @@ public class AddressService {
         User user = userRepository.findByEmail(userEmail)
             .orElseThrow(() -> new ResourceNotFoundException("User", "email", userEmail));
 
-        Address address = addressRepository.findById(addressId)
-            .orElseThrow(() -> new ResourceNotFoundException("Address", "id", addressId));
+        Long nonNullAddressId = NullSafety.requireNonNull(addressId, "addressId");
+        Address address = addressRepository.findById(nonNullAddressId)
+            .orElseThrow(() -> new ResourceNotFoundException("Address", "id", nonNullAddressId));
 
         if (!address.getUser().getId().equals(user.getId())) {
-            throw new ResourceNotFoundException("Address", "id", addressId);
+            throw new ResourceNotFoundException("Address", "id", nonNullAddressId);
         }
 
         // Unset other defaults of same type

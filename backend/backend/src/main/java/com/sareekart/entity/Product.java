@@ -112,14 +112,14 @@ public class Product extends BaseEntity {
 
     public int getTotalStock() {
         return variants.stream()
-            .filter(ProductVariant::getActive)
-            .mapToInt(ProductVariant::getStockQuantity)
+            .filter(v -> Boolean.TRUE.equals(v.getActive()))
+            .mapToInt(v -> v.getStockQuantity())
             .sum();
     }
 
     public ProductImage getPrimaryImage() {
         return images.stream()
-            .filter(ProductImage::getIsPrimary)
+            .filter(img -> Boolean.TRUE.equals(img.getIsPrimary()))
             .findFirst()
             .orElse(images.isEmpty() ? null : images.get(0));
     }

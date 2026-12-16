@@ -13,6 +13,7 @@ import com.sareekart.repository.CategoryRepository;
 import com.sareekart.repository.ProductImageRepository;
 import com.sareekart.repository.ProductRepository;
 import com.sareekart.repository.ProductVariantRepository;
+import com.sareekart.util.NullSafety;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -25,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -87,8 +87,9 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public ProductResponse getProductById(Long id) {
-        Product product = productRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("Product", "id", id));
+        Long nonNullId = NullSafety.requireNonNull(id, "id");
+        Product product = productRepository.findById(nonNullId)
+            .orElseThrow(() -> new ResourceNotFoundException("Product", "id", nonNullId));
         return ProductResponse.from(product);
     }
 
@@ -119,7 +120,7 @@ public class ProductService {
     public List<String> getAllFabrics() {
         return productRepository.findByActiveTrueOrderByCreatedAtDesc(Pageable.unpaged())
             .stream()
-            .map(Product::getFabric)
+            .map(p -> p.getFabric())
             .distinct()
             .filter(f -> f != null && !f.isBlank())
             .collect(Collectors.toList());
@@ -129,7 +130,7 @@ public class ProductService {
     public List<String> getAllOccasions() {
         return productRepository.findByActiveTrueOrderByCreatedAtDesc(Pageable.unpaged())
             .stream()
-            .map(Product::getOccasion)
+            .map(p -> p.getOccasion())
             .distinct()
             .filter(o -> o != null && !o.isBlank())
             .collect(Collectors.toList());
@@ -141,8 +142,9 @@ public class ProductService {
             throw new BadRequestException("Product with this SKU already exists");
         }
 
-        Category category = categoryRepository.findById(request.getCategoryId())
-            .orElseThrow(() -> new ResourceNotFoundException("Category", "id", request.getCategoryId()));
+        Long categoryId = NullSafety.requireNonNull(request.getCategoryId(), "categoryId");
+        Category category = categoryRepository.findById(categoryId)
+            .orElseThrow(() -> new ResourceNotFoundException("Category", "id", categoryId));
 
         Product product = new Product();
         product.setName(request.getName());
@@ -178,7 +180,7 @@ public class ProductService {
                     return image;
                 })
                 .collect(Collectors.toList());
-            productImageRepository.saveAll(images);
+            productImageRepository.saveAll(NullSafety.requirePresent(images, "Images list must not be null"));
             savedProduct.setImages(images);
         }
 
@@ -201,7 +203,7 @@ public class ProductService {
                     return variant;
                 })
                 .collect(Collectors.toList());
-            productVariantRepository.saveAll(variants);
+            productVariantRepository.saveAll(NullSafety.requirePresent(variants, "Variants list must not be null"));
             savedProduct.setVariants(variants);
         }
 
@@ -211,16 +213,18 @@ public class ProductService {
 
     @Transactional
     public ProductResponse updateProduct(Long id, ProductRequest request) {
-        Product product = productRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("Product", "id", id));
+        Long nonNullId = NullSafety.requireNonNull(id, "id");
+        Product product = productRepository.findById(nonNullId)
+            .orElseThrow(() -> new ResourceNotFoundException("Product", "id", nonNullId));
 
         if (request.getSku() != null && !request.getSku().equals(product.getSku())
                 && productRepository.existsBySku(request.getSku())) {
             throw new BadRequestException("Product with this SKU already exists");
         }
 
-        Category category = categoryRepository.findById(request.getCategoryId())
-            .orElseThrow(() -> new ResourceNotFoundException("Category", "id", request.getCategoryId()));
+        Long categoryId = NullSafety.requireNonNull(request.getCategoryId(), "categoryId");
+        Category category = categoryRepository.findById(categoryId)
+            .orElseThrow(() -> new ResourceNotFoundException("Category", "id", categoryId));
 
         product.setName(request.getName());
         product.setSlug(request.getSlug() != null ? request.getSlug() : product.getSlug());
@@ -253,7 +257,7 @@ public class ProductService {
                     return image;
                 })
                 .collect(Collectors.toList());
-            productImageRepository.saveAll(images);
+            productImageRepository.saveAll(NullSafety.requirePresent(images, "Images list must not be null"));
             product.setImages(images);
         }
 
@@ -276,7 +280,7 @@ public class ProductService {
                     return variant;
                 })
                 .collect(Collectors.toList());
-            productVariantRepository.saveAll(variants);
+            productVariantRepository.saveAll(NullSafety.requirePresent(variants, "Variants list must not be null"));
             product.setVariants(variants);
         }
 
@@ -287,8 +291,9 @@ public class ProductService {
 
     @Transactional
     public void deleteProduct(Long id) {
-        Product product = productRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("Product", "id", id));
+        Long nonNullId = NullSafety.requireNonNull(id, "id");
+        Product product = productRepository.findById(nonNullId)
+            .orElseThrow(() -> new ResourceNotFoundException("Product", "id", nonNullId));
         product.setActive(false);
         productRepository.save(product);
         log.info("Deactivated product: {}", product.getName());
@@ -296,8 +301,9 @@ public class ProductService {
 
     @Transactional
     public ProductResponse updateStock(Long id, Integer stockQuantity) {
-        Product product = productRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("Product", "id", id));
+        Long nonNullId = NullSafety.requireNonNull(id, "id");
+        Product product = productRepository.findById(nonNullId)
+            .orElseThrow(() -> new ResourceNotFoundException("Product", "id", nonNullId));
 
         if (product.getVariants().isEmpty()) {
             ProductVariant variant = new ProductVariant();

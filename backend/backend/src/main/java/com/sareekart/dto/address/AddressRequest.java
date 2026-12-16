@@ -1,6 +1,5 @@
 package com.sareekart.dto.address;
 
-import com.sareekart.entity.Address;
 import com.sareekart.entity.enums.AddressType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -15,6 +14,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class AddressRequest {
+    @Builder.Default
     @NotNull
     private AddressType type = AddressType.SHIPPING;
 
@@ -45,9 +45,11 @@ public class AddressRequest {
     @Size(max = 10)
     private String pincode;
 
+    @Builder.Default
     @NotBlank
     @Size(max = 100)
     private String country = "India";
 
+    @Builder.Default
     private Boolean isDefault = false;
 }

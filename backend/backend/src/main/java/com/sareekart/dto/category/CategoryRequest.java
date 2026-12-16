@@ -28,7 +28,9 @@ public class CategoryRequest {
 
     private Long parentId;
 
+    @Builder.Default
     private Integer sortOrder = 0;
 
+    @Builder.Default
     private Boolean active = true;
 }

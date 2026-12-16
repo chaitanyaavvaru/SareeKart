@@ -49,8 +49,8 @@ public class ProductResponse {
         List<String> imageUrls = product.getImages() == null ? List.of() : product.getImages().stream()
             .sorted(Comparator
                 .comparing((ProductImage i) -> Boolean.TRUE.equals(i.getIsPrimary()) ? 0 : 1)
-                .thenComparing(ProductImage::getSortOrder))
-            .map(ProductImage::getUrl)
+                .thenComparing(i -> i.getSortOrder()))
+            .map(i -> i.getUrl())
             .collect(Collectors.toList());
 
         List<ProductVariantResponse> variantResponses = product.getVariants() == null ? List.of()

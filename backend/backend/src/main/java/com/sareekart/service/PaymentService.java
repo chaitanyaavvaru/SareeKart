@@ -18,10 +18,9 @@ import com.sareekart.exception.ResourceNotFoundException;
 import com.sareekart.exception.ServiceUnavailableException;
 import com.sareekart.repository.OrderRepository;
 import com.sareekart.repository.PaymentRepository;
-import com.sareekart.repository.WebhookEventRepository;
 import com.sareekart.security.SignatureUtil;
+import com.sareekart.util.NullSafety;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,7 +47,6 @@ public class PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final OrderRepository orderRepository;
-    private final WebhookEventRepository webhookEventRepository;
     private final InventoryService inventoryService;
     private final CouponService couponService;
     private final RefundService refundService;
@@ -60,7 +58,6 @@ public class PaymentService {
 
     public PaymentService(PaymentRepository paymentRepository,
                           OrderRepository orderRepository,
-                          WebhookEventRepository webhookEventRepository,
                           InventoryService inventoryService,
                           CouponService couponService,
                           RefundService refundService,
@@ -70,7 +67,6 @@ public class PaymentService {
                           org.springframework.beans.factory.ObjectProvider<RazorpayGateway> gatewayProvider) {
         this.paymentRepository = paymentRepository;
         this.orderRepository = orderRepository;
-        this.webhookEventRepository = webhookEventRepository;
         this.inventoryService = inventoryService;
         this.couponService = couponService;
         this.refundService = refundService;
@@ -346,8 +342,9 @@ public class PaymentService {
     }
 
     private Order loadOwnedOrder(String userEmail, Long orderId) {
-        Order order = orderRepository.findById(orderId)
-            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", orderId));
+        Long nonNullOrderId = NullSafety.requireNonNull(orderId, "orderId");
+        Order order = orderRepository.findById(nonNullOrderId)
+            .orElseThrow(() -> new ResourceNotFoundException("Order", "id", nonNullOrderId));
         if (!order.getUser().getEmail().equals(userEmail)) {
             throw new BadRequestException("Order does not belong to user");
         }

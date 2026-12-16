@@ -12,6 +12,7 @@ import com.sareekart.repository.CartItemRepository;
 import com.sareekart.repository.ProductRepository;
 import com.sareekart.repository.ProductVariantRepository;
 import com.sareekart.repository.UserRepository;
+import com.sareekart.util.NullSafety;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -43,17 +44,19 @@ public class CartService {
         User user = userRepository.findByEmail(userEmail)
             .orElseThrow(() -> new ResourceNotFoundException("User", "email", userEmail));
 
-        Product product = productRepository.findById(request.getProductId())
-            .orElseThrow(() -> new ResourceNotFoundException("Product", "id", request.getProductId()));
+        Long productId = NullSafety.requireNonNull(request.getProductId(), "productId");
+        Product product = productRepository.findById(productId)
+            .orElseThrow(() -> new ResourceNotFoundException("Product", "id", productId));
 
         if (!product.getActive()) {
             throw new BadRequestException("Product is not available");
         }
 
         ProductVariant variant = null;
-        if (request.getVariantId() != null) {
-            variant = productVariantRepository.findById(request.getVariantId())
-                .orElseThrow(() -> new ResourceNotFoundException("Product variant", "id", request.getVariantId()));
+        Long variantId = request.getVariantId();
+        if (variantId != null) {
+            variant = productVariantRepository.findById(variantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Product variant", "id", variantId));
             
             if (!variant.getActive()) {
                 throw new BadRequestException("Product variant is not available");
@@ -100,8 +103,9 @@ public class CartService {
         User user = userRepository.findByEmail(userEmail)
             .orElseThrow(() -> new ResourceNotFoundException("User", "email", userEmail));
 
-        CartItem cartItem = cartItemRepository.findById(cartItemId)
-            .orElseThrow(() -> new ResourceNotFoundException("Cart item", "id", cartItemId));
+        Long nonNullCartItemId = NullSafety.requireNonNull(cartItemId, "cartItemId");
+        CartItem cartItem = cartItemRepository.findById(nonNullCartItemId)
+            .orElseThrow(() -> new ResourceNotFoundException("Cart item", "id", nonNullCartItemId));
 
         if (!cartItem.getUser().getId().equals(user.getId())) {
             throw new BadRequestException("Cart item does not belong to user");
@@ -132,8 +136,9 @@ public class CartService {
         User user = userRepository.findByEmail(userEmail)
             .orElseThrow(() -> new ResourceNotFoundException("User", "email", userEmail));
 
-        CartItem cartItem = cartItemRepository.findById(cartItemId)
-            .orElseThrow(() -> new ResourceNotFoundException("Cart item", "id", cartItemId));
+        Long nonNullCartItemId = NullSafety.requireNonNull(cartItemId, "cartItemId");
+        CartItem cartItem = cartItemRepository.findById(nonNullCartItemId)
+            .orElseThrow(() -> new ResourceNotFoundException("Cart item", "id", nonNullCartItemId));
 
         if (!cartItem.getUser().getId().equals(user.getId())) {
             throw new BadRequestException("Cart item does not belong to user");
@@ -156,7 +161,7 @@ public class CartService {
 
     @Transactional
     public CartResponse mergeGuestCart(String userEmail, List<CartItemRequest> guestItems) {
-        User user = userRepository.findByEmail(userEmail)
+        userRepository.findByEmail(userEmail)
             .orElseThrow(() -> new ResourceNotFoundException("User", "email", userEmail));
 
         for (CartItemRequest request : guestItems) {

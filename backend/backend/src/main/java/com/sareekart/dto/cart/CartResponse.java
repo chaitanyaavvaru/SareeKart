@@ -2,7 +2,6 @@ package com.sareekart.dto.cart;
 
 import com.sareekart.entity.CartItem;
 import com.sareekart.entity.Product;
-import com.sareekart.entity.ProductImage;
 import com.sareekart.entity.ProductVariant;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -36,12 +35,12 @@ public class CartResponse {
             .collect(Collectors.toList());
 
         int totalItems = cartItems.stream()
-            .mapToInt(CartItem::getQuantity)
+            .mapToInt(i -> i.getQuantity())
             .sum();
 
         BigDecimal subtotal = cartItems.stream()
-            .map(CartItem::getTotalPrice)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+            .map(i -> i.getTotalPrice())
+            .reduce(BigDecimal.ZERO, (a, b) -> a.add(b));
 
         return CartResponse.builder()
             .items(itemResponses)
@@ -76,9 +75,9 @@ public class CartResponse {
             String imageUrl = null;
             if (product.getImages() != null && !product.getImages().isEmpty()) {
                 imageUrl = product.getImages().stream()
-                    .filter(ProductImage::getIsPrimary)
+                    .filter(img -> Boolean.TRUE.equals(img.getIsPrimary()))
                     .findFirst()
-                    .map(ProductImage::getUrl)
+                    .map(img -> img.getUrl())
                     .orElse(product.getImages().get(0).getUrl());
             }
 

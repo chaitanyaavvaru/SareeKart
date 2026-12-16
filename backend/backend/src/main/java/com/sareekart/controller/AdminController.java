@@ -15,7 +15,7 @@ import com.sareekart.entity.enums.OrderStatus;
 
 import com.sareekart.dto.product.ProductRequest;
 import com.sareekart.dto.product.ProductResponse;
-import com.sareekart.entity.enums.OrderStatus;
+import com.sareekart.util.NullSafety;
 import com.sareekart.service.AdminService;
 import com.sareekart.service.CategoryService;
 import com.sareekart.service.CouponService;
@@ -268,7 +268,7 @@ public class AdminController {
             @AuthenticationPrincipal UserDetails admin,
             @PathVariable Long id) {
         java.util.Optional<com.sareekart.entity.ReconciliationAnomaly> row =
-            anomalyRepository.findById(id);
+            anomalyRepository.findById(NullSafety.requireNonNull(id, "id"));
         if (row.isEmpty()) {
             return ResponseEntity.status(org.springframework.http.HttpStatus.NOT_FOUND)
                 .body(ApiResponse.error("Anomaly not found"));

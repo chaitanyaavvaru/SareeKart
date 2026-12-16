@@ -3,6 +3,7 @@ package com.sareekart.client;
 import com.sareekart.config.RazorpayProperties;
 import com.sareekart.dto.payment.RazorpayOrderResponse;
 import com.sareekart.dto.payment.RazorpayRefundResponse;
+import com.sareekart.util.NullSafety;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -38,8 +39,8 @@ public class RazorpayClient implements RazorpayGateway {
             .build();
 
         this.restClient = RestClient.builder()
-            .requestFactory(new JdkClientHttpRequestFactory(httpClient))
-            .baseUrl(properties.getBaseUrl())
+            .requestFactory(new JdkClientHttpRequestFactory(NullSafety.requirePresent(httpClient, "HttpClient")))
+            .baseUrl(NullSafety.requirePresent(properties.getBaseUrl(), "Razorpay base URL"))
             .defaultHeader(HttpHeaders.AUTHORIZATION, "Basic " + credentials)
             .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
             .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
@@ -59,7 +60,7 @@ public class RazorpayClient implements RazorpayGateway {
 
         return restClient.post()
             .uri("/orders")
-            .body(requestBody)
+            .body(NullSafety.requirePresent(requestBody, "Request body"))
             .retrieve()
             .body(RazorpayOrderResponse.class);
     }
@@ -72,7 +73,7 @@ public class RazorpayClient implements RazorpayGateway {
     public RazorpayRefundResponse createRefund(String razorpayPaymentId, long amountPaise) {
         return restClient.post()
             .uri("/payments/{id}/refund", razorpayPaymentId)
-            .body(Map.of("amount", amountPaise))
+            .body(NullSafety.requirePresent(Map.of("amount", amountPaise), "Refund payload"))
             .retrieve()
             .body(RazorpayRefundResponse.class);
     }

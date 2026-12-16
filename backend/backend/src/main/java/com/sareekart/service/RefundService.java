@@ -15,7 +15,6 @@ import com.sareekart.entity.enums.PaymentStatus;
 import com.sareekart.entity.enums.RefundReasonCode;
 import com.sareekart.entity.enums.RefundStatus;
 import com.sareekart.exception.BadRequestException;
-import com.sareekart.exception.ResourceNotFoundException;
 import com.sareekart.exception.ServiceUnavailableException;
 import com.sareekart.repository.PaymentRepository;
 import com.sareekart.repository.RefundRepository;
@@ -317,7 +316,7 @@ public class RefundService {
             ? refundRepository.findAll()
             : refundRepository.findByStatus(status);
         return rows.stream().map(RefundResponse::from)
-            .sorted(java.util.Comparator.comparing(RefundResponse::getCreatedAt).reversed())
+            .sorted(java.util.Comparator.comparing((RefundResponse r) -> r.getCreatedAt()).reversed())
             .collect(Collectors.toList());
     }
 

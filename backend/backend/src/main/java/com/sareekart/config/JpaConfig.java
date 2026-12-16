@@ -1,5 +1,6 @@
 package com.sareekart.config;
 
+import com.sareekart.util.NullSafety;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.domain.AuditorAware;
@@ -18,9 +19,9 @@ public class JpaConfig {
         return () -> {
             Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
             if (authentication == null || !authentication.isAuthenticated()) {
-                return Optional.of("system");
+                return NullSafety.requirePresent(Optional.of("system"), "Default auditor");
             }
-            return Optional.of(authentication.getName());
+            return NullSafety.requirePresent(Optional.of(authentication.getName()), "Authenticated auditor");
         };
     }
 }

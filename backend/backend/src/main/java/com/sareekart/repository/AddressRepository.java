@@ -1,7 +1,6 @@
 package com.sareekart.repository;
 
 import com.sareekart.entity.Address;
-import com.sareekart.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

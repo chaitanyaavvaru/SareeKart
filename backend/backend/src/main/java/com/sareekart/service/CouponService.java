@@ -14,6 +14,7 @@ import com.sareekart.repository.CartItemRepository;
 import com.sareekart.repository.CouponRedemptionRepository;
 import com.sareekart.repository.CouponRepository;
 import com.sareekart.repository.UserRepository;
+import com.sareekart.util.NullSafety;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -25,7 +26,6 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -61,7 +61,7 @@ public class CouponService {
 
         BigDecimal subtotal = cartItemRepository.findByUserId(user.getId()).stream()
             .map(i -> i.getUnitPrice().multiply(BigDecimal.valueOf(i.getQuantity())))
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+            .reduce(BigDecimal.ZERO, (a, b) -> a.add(b));
 
         try {
             String code = normalize(rawCode); // malformed → graceful invalid, not 400
@@ -162,7 +162,7 @@ public class CouponService {
         return redemptionRepository.findByOrderId(orderId)
             .filter(r -> !Boolean.TRUE.equals(r.getRedeemed()))
             .map(r -> {
-                redemptionRepository.delete(r);
+                redemptionRepository.delete(NullSafety.requirePresent(r, "CouponRedemption must not be null"));
                 redemptionRepository.flush();
                 log.info("Coupon reservation released for orderId {}", orderId);
                 return true;
@@ -247,8 +247,9 @@ public class CouponService {
 
     @Transactional
     public CouponAdminResponse update(Long id, CouponRequest req) {
-        Coupon c = couponRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("Coupon", "id", id));
+        Long nonNullId = NullSafety.requireNonNull(id, "id");
+        Coupon c = couponRepository.findById(nonNullId)
+            .orElseThrow(() -> new ResourceNotFoundException("Coupon", "id", nonNullId));
         String code = normalize(req.getCode());
         if (!c.getCode().equals(code) && couponRepository.existsByCode(code)) {
             throw new BadRequestException("Coupon code already exists");
@@ -263,7 +264,7 @@ public class CouponService {
     public List<CouponAdminResponse> list() {
         List<Coupon> coupons = couponRepository.findAll();
         Map<Long, Long> usage = coupons.stream().collect(Collectors.toMap(
-            Coupon::getId,
+            c -> c.getId(),
             c -> redemptionRepository.countByCouponId(c.getId()),
             (a, b) -> a,
             java.util.LinkedHashMap::new));
@@ -272,9 +273,10 @@ public class CouponService {
 
     @Transactional
     public void delete(Long id) {
-        Coupon c = couponRepository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException("Coupon", "id", id));
-        long used = redemptionRepository.countByCouponId(id);
+        Long nonNullId = NullSafety.requireNonNull(id, "id");
+        Coupon c = couponRepository.findById(nonNullId)
+            .orElseThrow(() -> new ResourceNotFoundException("Coupon", "id", nonNullId));
+        long used = redemptionRepository.countByCouponId(nonNullId);
         if (used > 0) {
             // Soft-deactivate instead of hard delete to preserve redemption history
             c.setActive(false);
@@ -282,7 +284,7 @@ public class CouponService {
             log.info("Coupon {} soft-deactivated (had {} redemptions) instead of delete", c.getCode(), used);
             return;
         }
-        couponRepository.delete(c);
+        couponRepository.delete(NullSafety.requirePresent(c, "Coupon must not be null"));
         log.info("Deleted coupon {}", c.getCode());
     }
 

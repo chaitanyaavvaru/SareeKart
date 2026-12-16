@@ -20,8 +20,8 @@ import com.sareekart.exception.BadRequestException;
 import com.sareekart.exception.ServiceUnavailableException;
 import com.sareekart.repository.OrderRepository;
 import com.sareekart.repository.PaymentRepository;
-import com.sareekart.repository.WebhookEventRepository;
 import com.sareekart.security.SignatureUtil;
+import com.sareekart.util.NullSafety;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.lang.NonNull;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -58,7 +59,6 @@ class PaymentServiceTest {
 
     @Mock private PaymentRepository paymentRepository;
     @Mock private OrderRepository orderRepository;
-    @Mock private WebhookEventRepository webhookEventRepository;
     @Mock private InventoryService inventoryService;
     @Mock private CouponService couponService;
     @Mock private RefundService refundService;
@@ -86,16 +86,28 @@ class PaymentServiceTest {
             });
 
         service = new PaymentService(paymentRepository, orderRepository,
-            webhookEventRepository, inventoryService, couponService, refundService, webhookLedger, props,
+            inventoryService, couponService, refundService, webhookLedger, props,
             new ObjectMapper(), providerOf(razorpayGateway));
+    }
+
+    @SuppressWarnings("null")
+    @NonNull
+    private static Order anyOrder() {
+        return any(Order.class);
+    }
+
+    @SuppressWarnings("null")
+    @NonNull
+    private static Payment anyPayment() {
+        return any(Payment.class);
     }
 
     /** Minimal ObjectProvider wrapper so the unit test mirrors Spring's optional wiring. */
     private static org.springframework.beans.factory.ObjectProvider<RazorpayGateway> providerOf(RazorpayGateway g) {
         return new org.springframework.beans.factory.ObjectProvider<>() {
             @Override public RazorpayGateway getIfAvailable() { return g; }
-            @Override public RazorpayGateway getObject() { return g; }
-            @Override public RazorpayGateway getObject(Object... args) { return g; }
+            @Override @NonNull public RazorpayGateway getObject() { return NullSafety.requirePresent(g, "RazorpayGateway"); }
+            @Override @NonNull public RazorpayGateway getObject(@NonNull Object... args) { return NullSafety.requirePresent(g, "RazorpayGateway"); }
             @Override public RazorpayGateway getIfUnique() { return g; }
         };
     }
@@ -140,8 +152,8 @@ class PaymentServiceTest {
         payment.setProviderOrderId("order_rzp_123");
         order.setPayments(new java.util.ArrayList<>(List.of(payment)));
 
-        lenient().when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
-        lenient().when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(orderRepository.save(anyOrder())).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(paymentRepository.save(anyPayment())).thenAnswer(inv -> inv.getArgument(0));
         return order;
     }
 
@@ -359,7 +371,7 @@ class PaymentServiceTest {
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("webhook signature");
 
-            verify(webhookEventRepository, never()).saveAndFlush(any());
+            verify(webhookLedger, never()).recordIfFirst(anyString(), anyString(), anyString());
         }
 
         @Test
