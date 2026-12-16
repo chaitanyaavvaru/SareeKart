@@ -122,8 +122,9 @@ export default function ProductDetailPage() {
         if (user) {
           try {
             const wishRes = await api.get('/wishlist');
-            const wishlist = wishRes.data?.data || wishRes.data?.products || [];
-            setIsWishlisted(wishlist.some((item) => item.id === loadedProduct.id));
+            const rawWishlist = wishRes.data?.data?.items ?? wishRes.data?.data ?? wishRes.data?.products ?? [];
+            const wishlist = Array.isArray(rawWishlist) ? rawWishlist : [];
+            setIsWishlisted(wishlist.some((item) => (item.product?.id ?? item.id) === loadedProduct.id));
           } catch (wishlistError) {
             console.error('Error checking wishlist status', wishlistError);
           }

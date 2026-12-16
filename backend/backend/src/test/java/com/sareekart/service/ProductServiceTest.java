@@ -13,6 +13,7 @@ import com.sareekart.service.impl.ProductServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -263,5 +264,39 @@ public class ProductServiceTest {
         assertNotNull(response);
         assertEquals("Kanchipuram Silk", existingItem.getProductName());
         verify(inventoryItemRepository, times(1)).save(existingItem);
+    }
+
+    @Test
+    void filterProducts_WithInvalidSortByAndNullSortDir_ShouldFallbackSafely() {
+        Pageable pageable = PageRequest.of(0, 10, Sort.by("createdAt").ascending());
+        Page<Product> productPage = new PageImpl<>(List.of(product), pageable, 1);
+
+        when(productRepository.findByFilters(eq(1L), any(BigDecimal.class), any(BigDecimal.class), eq("Silk"), any(Pageable.class)))
+                .thenReturn(productPage);
+        when(productMapper.toResponse(any(Product.class))).thenReturn(productResponse);
+
+        PagedResponse<ProductResponse> invalidResponse = productService.filterProducts(
+                1L, BigDecimal.ZERO, new BigDecimal("20000.00"), "Silk", 0, 10, "nonExistentField", null
+        );
+        PagedResponse<ProductResponse> nullSortResponse = productService.filterProducts(
+                1L, BigDecimal.ZERO, new BigDecimal("20000.00"), "Silk", 0, 10, null, "desc"
+        );
+
+        assertNotNull(invalidResponse);
+        assertNotNull(nullSortResponse);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productRepository, times(2)).findByFilters(
+                eq(1L), any(BigDecimal.class), any(BigDecimal.class), eq("Silk"), pageableCaptor.capture()
+        );
+
+        List<Pageable> captured = pageableCaptor.getAllValues();
+        Sort.Order firstOrder = captured.get(0).getSort().getOrderFor("createdAt");
+        assertNotNull(firstOrder);
+        assertEquals(Sort.Direction.ASC, firstOrder.getDirection());
+
+        Sort.Order secondOrder = captured.get(1).getSort().getOrderFor("createdAt");
+        assertNotNull(secondOrder);
+        assertEquals(Sort.Direction.DESC, secondOrder.getDirection());
     }
 }

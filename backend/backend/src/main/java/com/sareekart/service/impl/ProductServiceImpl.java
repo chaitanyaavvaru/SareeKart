@@ -285,9 +285,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional(readOnly = true)
     public PagedResponse<ProductResponse> filterProducts(Long categoryId, BigDecimal minPrice, BigDecimal maxPrice, String fabric, int page, int size, String sortBy, String sortDir) {
-        Sort sort = sortDir.equalsIgnoreCase("desc")
-                ? Sort.by(sortBy).descending()
-                : Sort.by(sortBy).ascending();
+        Sort sort = buildSort(sortBy, sortDir);
         Pageable pageable = PageRequest.of(page, size, sort);
         Page<Product> productPage = productRepository.findByFilters(categoryId, minPrice, maxPrice, fabric, pageable);
         return toPagedResponse(productPage);
@@ -431,7 +429,7 @@ public class ProductServiceImpl implements ProductService {
 
     private Sort buildSort(String sortBy, String sortDir) {
         Set<String> allowedSorts = Set.of("createdAt", "price", "name");
-        String safeSortBy = allowedSorts.contains(sortBy) ? sortBy : "createdAt";
+        String safeSortBy = sortBy != null && allowedSorts.contains(sortBy) ? sortBy : "createdAt";
         return "desc".equalsIgnoreCase(sortDir)
                 ? Sort.by(safeSortBy).descending()
                 : Sort.by(safeSortBy).ascending();
