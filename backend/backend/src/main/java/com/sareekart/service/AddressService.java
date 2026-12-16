@@ -49,10 +49,10 @@ public class AddressService {
             .orElseThrow(() -> new ResourceNotFoundException("User", "email", userEmail));
 
         // If this is set as default, unset other defaults of same type
-        if (request.getIsDefault()) {
+        if (Boolean.TRUE.equals(request.getIsDefault())) {
             addressRepository.findByUserIdAndType(user.getId(), request.getType())
                 .stream()
-                .filter(Address::getIsDefault)
+                .filter(a -> Boolean.TRUE.equals(a.getIsDefault()))
                 .forEach(addr -> {
                     addr.setIsDefault(false);
                     addressRepository.save(addr);
@@ -61,7 +61,7 @@ public class AddressService {
 
         Address address = new Address();
         address.setUser(user);
-        address.setType(request.getType());
+        address.setType(request.getType() != null ? request.getType() : AddressType.SHIPPING);
         address.setName(request.getName());
         address.setPhone(request.getPhone());
         address.setLine1(request.getLine1());
@@ -70,7 +70,7 @@ public class AddressService {
         address.setState(request.getState());
         address.setPincode(request.getPincode());
         address.setCountry(request.getCountry() != null ? request.getCountry() : "India");
-        address.setIsDefault(request.getIsDefault() != null ? request.getIsDefault() : false);
+        address.setIsDefault(Boolean.TRUE.equals(request.getIsDefault()));
 
         address = addressRepository.save(address);
         log.info("Added address for user: {}", userEmail);
@@ -90,10 +90,10 @@ public class AddressService {
         }
 
         // If this is set as default, unset other defaults of same type
-        if (request.getIsDefault() && !address.getIsDefault()) {
+        if (Boolean.TRUE.equals(request.getIsDefault()) && !Boolean.TRUE.equals(address.getIsDefault())) {
             addressRepository.findByUserIdAndType(user.getId(), request.getType())
                 .stream()
-                .filter(Address::getIsDefault)
+                .filter(a -> Boolean.TRUE.equals(a.getIsDefault()))
                 .forEach(addr -> {
                     addr.setIsDefault(false);
                     addressRepository.save(addr);
@@ -147,7 +147,7 @@ public class AddressService {
         // Unset other defaults of same type
         addressRepository.findByUserIdAndType(user.getId(), address.getType())
             .stream()
-            .filter(Address::getIsDefault)
+            .filter(a -> Boolean.TRUE.equals(a.getIsDefault()))
             .forEach(addr -> {
                 addr.setIsDefault(false);
                 addressRepository.save(addr);

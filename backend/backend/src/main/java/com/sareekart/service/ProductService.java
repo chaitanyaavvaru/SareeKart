@@ -40,9 +40,10 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public Page<ProductResponse> getProducts(int page, int size, String sortBy, String sortDir) {
-        Sort sort = sortDir.equalsIgnoreCase("desc")
-            ? Sort.by(sortBy).descending()
-            : Sort.by(sortBy).ascending();
+        String cleanSortBy = sanitizeSortBy(sortBy);
+        Sort sort = "desc".equalsIgnoreCase(sortDir)
+            ? Sort.by(cleanSortBy).descending()
+            : Sort.by(cleanSortBy).ascending();
         Pageable pageable = PageRequest.of(page, size, sort);
         return productRepository.findByActiveTrueOrderByCreatedAtDesc(pageable)
             .map(ProductResponse::from);
@@ -57,9 +58,10 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public Page<ProductResponse> filterProducts(ProductFilterRequest filter) {
-        Sort sort = filter.getSortDir().equalsIgnoreCase("desc")
-            ? Sort.by(filter.getSortBy()).descending()
-            : Sort.by(filter.getSortBy()).ascending();
+        String cleanSortBy = sanitizeSortBy(filter.getSortBy());
+        Sort sort = "desc".equalsIgnoreCase(filter.getSortDir())
+            ? Sort.by(cleanSortBy).descending()
+            : Sort.by(cleanSortBy).ascending();
         Pageable pageable = PageRequest.of(filter.getPage(), filter.getSize(), sort);
 
         return productRepository.filterProducts(
@@ -70,6 +72,17 @@ public class ProductService {
                 filter.getMaxPrice(),
                 pageable
             ).map(ProductResponse::from);
+    }
+
+    private String sanitizeSortBy(String sortBy) {
+        if (sortBy == null || sortBy.isBlank()) return "createdAt";
+        if ("price".equalsIgnoreCase(sortBy)) return "basePrice";
+        if ("rating".equalsIgnoreCase(sortBy)) return "rating";
+        if ("name".equalsIgnoreCase(sortBy)) return "name";
+        if ("basePrice".equalsIgnoreCase(sortBy)) return "basePrice";
+        if ("salePrice".equalsIgnoreCase(sortBy)) return "salePrice";
+        if ("createdAt".equalsIgnoreCase(sortBy)) return "createdAt";
+        return "createdAt";
     }
 
     @Transactional(readOnly = true)

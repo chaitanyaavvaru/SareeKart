@@ -39,7 +39,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
            "LOWER(p.name) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
            "LOWER(p.description) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
            "LOWER(p.shortDescription) LIKE LOWER(CONCAT('%', :query, '%'))" +
-           ") ORDER BY p.createdAt DESC")
+           ")")
     Page<Product> searchProducts(@Param("query") String query, Pageable pageable);
 
     @Query("SELECT p FROM Product p WHERE p.active = true " +
@@ -47,8 +47,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
            "AND (:fabric IS NULL OR p.fabric = :fabric) " +
            "AND (:occasion IS NULL OR p.occasion = :occasion) " +
            "AND (:minPrice IS NULL OR p.basePrice >= :minPrice) " +
-           "AND (:maxPrice IS NULL OR p.basePrice <= :maxPrice) " +
-           "ORDER BY p.createdAt DESC")
+           "AND (:maxPrice IS NULL OR p.basePrice <= :maxPrice)")
     Page<Product> filterProducts(
             @Param("categoryId") Long categoryId,
             @Param("fabric") String fabric,

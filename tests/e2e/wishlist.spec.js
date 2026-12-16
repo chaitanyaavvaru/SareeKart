@@ -5,7 +5,7 @@ async function loginAsCustomer(page) {
   await page.getByPlaceholder('email@example.com').fill('customer@sareekart.com');
   await page.getByPlaceholder('••••••••').fill('customer123');
   await page.getByRole('button', { name: /sign in/i }).click();
-  await page.waitForTimeout(1500);
+  await page.waitForURL(url => !url.pathname.endsWith('/login'), { timeout: 15000 }).catch(() => {});
 }
 
 test.describe('SareeKart Wishlist – Phase 13', () => {

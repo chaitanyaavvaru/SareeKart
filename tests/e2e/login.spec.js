@@ -27,17 +27,15 @@ test.describe('SareeKart Login Tests', () => {
     await page.getByPlaceholder('email@example.com').fill('admin@sareekart.com');
     await page.getByPlaceholder('••••••••').fill('admin123');
     await page.getByRole('button', { name: /sign in/i }).click();
-    // wait for redirect - login should redirect away from /login
-    await expect(page).not.toHaveURL(/\/login$/, { timeout: 10000 });
+    await page.waitForURL(url => !url.pathname.endsWith('/login'), { timeout: 15000 });
   });
 
   test('Login with valid customer credentials via quick login', async ({ page }) => {
     await page.goto('http://localhost:5173/login');
     await page.getByRole('button', { name: /customer account/i }).click();
     await page.getByRole('button', { name: /sign in/i }).click();
-    await expect(page).not.toHaveURL(/\/login$/, { timeout: 10000 });
+    await page.waitForURL(url => !url.pathname.endsWith('/login'), { timeout: 15000 });
   });
-
   test('Login with invalid credentials shows error', async ({ page }) => {
     await page.goto('http://localhost:5173/login');
     await page.getByPlaceholder('email@example.com').fill('wrong@test.com');

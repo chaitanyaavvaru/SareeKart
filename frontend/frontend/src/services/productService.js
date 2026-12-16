@@ -35,12 +35,12 @@ const productService = {
   },
 
   /**
-   * Filter products by category, price, fabric
+   * Filter products by category, price, fabric, occasion
    */
   filterProducts: async (filters = {}) => {
-    const { categoryId, minPrice, maxPrice, fabric, page = 0, size = 12, sortBy = 'createdAt', sortDir = 'desc' } = filters;
+    const { categoryId, minPrice, maxPrice, fabric, occasion, page = 0, size = 12, sortBy = 'createdAt', sortDir = 'desc' } = filters;
     const response = await api.get('/products/filter', {
-      params: { categoryId, minPrice, maxPrice, fabric, page, size, sortBy, sortDir },
+      params: { categoryId, minPrice, maxPrice, fabric, occasion, page, size, sortBy, sortDir },
     });
     return response.data;
   },

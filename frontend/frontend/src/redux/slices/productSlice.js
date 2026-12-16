@@ -78,6 +78,7 @@ const initialState = {
     minPrice: null,
     maxPrice: null,
     fabric: null,
+    occasion: null,
     sortBy: 'createdAt',
     sortDir: 'desc',
   },

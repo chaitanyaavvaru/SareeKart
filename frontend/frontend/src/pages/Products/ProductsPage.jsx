@@ -11,7 +11,8 @@ import ProductCard from '../../components/product/ProductCard';
 import api from '../../api/axiosConfig';
 import { motion } from 'framer-motion';
 
-const FABRICS = ["Silk", "Cotton", "Chiffon", "Georgette"];
+const FABRICS = ["Silk", "Kanchipuram Silk", "Banarasi Silk", "Chanderi", "Organza", "Tussar", "Cotton", "Georgette", "Paithani", "Pochampally"];
+const OCCASIONS = ["Bridal", "Festive", "Party", "Casual", "Traditional"];
 
 export default function ProductsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -24,6 +25,7 @@ export default function ProductsPage() {
   const [wishlistProductIds, setWishlistProductIds] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(searchParams.get('category') || 'All');
   const [selectedFabric, setSelectedFabric] = useState(searchParams.get('fabric') || 'All');
+  const [selectedOccasion, setSelectedOccasion] = useState(searchParams.get('occasion') || 'All');
   const [priceRange, setPriceRange] = useState('All');
   const [sortBy, setSortBy] = useState('createdAt');
   const [sortDir, setSortDir] = useState('desc');
@@ -68,6 +70,9 @@ export default function ProductsPage() {
 
     const fabricParam = searchParams.get('fabric');
     if (fabricParam) setSelectedFabric(fabricParam);
+
+    const occasionParam = searchParams.get('occasion');
+    if (occasionParam) setSelectedOccasion(occasionParam);
   }, [searchParams]);
 
   // Load products when filters/sort/page changes
@@ -95,6 +100,7 @@ export default function ProductsPage() {
       }
 
       const fabric = selectedFabric === 'All' ? null : selectedFabric;
+      const occasion = selectedOccasion === 'All' ? null : selectedOccasion;
 
       // If there is a search query, run full-text search
       if (searchParam) {
@@ -106,6 +112,7 @@ export default function ProductsPage() {
           minPrice,
           maxPrice,
           fabric,
+          occasion,
           page,
           size: 12,
           sortBy,
@@ -117,7 +124,7 @@ export default function ProductsPage() {
     if (categories.length > 0 || selectedCategory === 'All') {
       loadProducts();
     }
-  }, [selectedCategory, selectedFabric, priceRange, sortBy, sortDir, page, categories, searchParams, dispatch]);
+  }, [selectedCategory, selectedFabric, selectedOccasion, priceRange, sortBy, sortDir, page, categories, searchParams, dispatch]);
 
   const handlePageChange = (newPage) => {
     setPage(newPage);
@@ -127,6 +134,7 @@ export default function ProductsPage() {
   const clearFilters = () => {
     setSelectedCategory('All');
     setSelectedFabric('All');
+    setSelectedOccasion('All');
     setPriceRange('All');
     setSearchParams({});
     setPage(0);
@@ -298,6 +306,48 @@ export default function ProductsPage() {
                 </div>
               </div>
 
+              {/* Ornamental Gold Divider */}
+              <div className="border-t border-[#C9A227]/20 my-4" />
+
+              {/* Occasion Filter */}
+              <div className="space-y-3">
+                <h3 className="text-[11px] font-bold uppercase tracking-widest text-[#C9A227]">Occasion</h3>
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2.5 text-sm cursor-pointer select-none group">
+                    <input 
+                      type="radio" 
+                      name="occasion"
+                      checked={selectedOccasion === 'All'}
+                      onChange={() => { setSelectedOccasion('All'); setPage(0); }}
+                      className="sr-only"
+                    />
+                    <div className={`w-4 h-4 rounded-full border flex items-center justify-center transition-all ${
+                      selectedOccasion === 'All' ? 'border-[#C9A227] bg-[#3A1028]/5' : 'border-gray-300 group-hover:border-[#C9A227]'
+                    }`}>
+                      {selectedOccasion === 'All' && <div className="w-2 h-2 rounded-full bg-[#C9A227]" />}
+                    </div>
+                    <span className={selectedOccasion === 'All' ? 'font-semibold text-[#3A1028]' : 'text-text-secondary group-hover:text-[#3A1028] transition-colors'}>All Occasions</span>
+                  </label>
+                  {OCCASIONS.map((occ) => (
+                    <label key={occ} className="flex items-center gap-2.5 text-sm cursor-pointer select-none group">
+                      <input 
+                        type="radio" 
+                        name="occasion"
+                        checked={selectedOccasion === occ}
+                        onChange={() => { setSelectedOccasion(occ); setPage(0); }}
+                        className="sr-only"
+                      />
+                      <div className={`w-4 h-4 rounded-full border flex items-center justify-center transition-all ${
+                        selectedOccasion === occ ? 'border-[#C9A227] bg-[#3A1028]/5' : 'border-gray-300 group-hover:border-[#C9A227]'
+                      }`}>
+                        {selectedOccasion === occ && <div className="w-2 h-2 rounded-full bg-[#C9A227]" />}
+                      </div>
+                      <span className={selectedOccasion === occ ? 'font-semibold text-[#3A1028]' : 'text-text-secondary group-hover:text-[#3A1028] transition-colors'}>{occ}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
             </div>
           </aside>
           
@@ -324,9 +374,10 @@ export default function ProductsPage() {
                 className="bg-[#FAF8F5] border border-[#F4F4F4] rounded-xl px-3 py-2 text-sm outline-none font-semibold text-text-secondary focus:border-[#C9A227] cursor-pointer shadow-xs"
               >
                 <option value="createdAt-desc">New Arrivals</option>
-                <option value="price-asc">Price: Low to High</option>
-                <option value="price-desc">Price: High to Low</option>
-                <option value="name-asc">Alphabetical: A-Z</option>
+                <option value="basePrice-asc">Price: Low to High</option>
+                <option value="basePrice-desc">Price: High to Low</option>
+                <option value="name-asc">Alphabetical: A to Z</option>
+                <option value="name-desc">Alphabetical: Z to A</option>
               </select>
             </div>
           </div>
