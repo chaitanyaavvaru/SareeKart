@@ -17,6 +17,9 @@
 		<java.version>17</java.version>
 		<jjwt.version>0.12.5</jjwt.version>
 		<springdoc.version>2.6.0</springdoc.version>
+		<flyway.url>jdbc:mysql://localhost:3307/sareekart?useSSL=false&amp;allowPublicKeyRetrieval=true&amp;serverTimezone=UTC</flyway.url>
+		<flyway.user>root</flyway.user>
+		<flyway.password/>
 	</properties>
 	<dependencies>
 		<!-- Spring Boot Starters -->
@@ -177,11 +180,22 @@
 					</execution>
 				</executions>
 			</plugin>
-			<!-- Flyway Migration Plugin -->
+			<!-- Flyway Migration Plugin (inherits 11.7.2 from Spring Boot parent BOM) -->
 			<plugin>
 				<groupId>org.flywaydb</groupId>
 				<artifactId>flyway-maven-plugin</artifactId>
-				<version>11.3.1</version>
+				<dependencies>
+					<dependency>
+						<groupId>org.flywaydb</groupId>
+						<artifactId>flyway-mysql</artifactId>
+						<version>${flyway.version}</version>
+					</dependency>
+					<dependency>
+						<groupId>com.mysql</groupId>
+						<artifactId>mysql-connector-j</artifactId>
+						<version>${mysql.version}</version>
+					</dependency>
+				</dependencies>
 				<configuration>
 					<url>${flyway.url}</url>
 					<user>${flyway.user}</user>
