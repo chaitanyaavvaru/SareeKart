@@ -25,10 +25,12 @@ import {
 import { fetchUserOrders, cancelUserOrder } from '../redux/slices/orderSlice';
 import ProductCard from '../components/product/ProductCard';
 import api from '../api/axiosConfig';
+import { useToast } from '../hooks/useToast';
 
 export default function MyOrders() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const toast = useToast();
   const { orders, loading, error } = useSelector(state => state.orders);
   const { isAuthenticated } = useSelector(state => state.auth);
   
@@ -85,7 +87,7 @@ export default function MyOrders() {
         setCancellingId(orderId);
         await dispatch(cancelUserOrder(orderId)).unwrap();
       } catch (err) {
-        alert(err || 'Failed to cancel the order. Please try again.');
+        toast.error(typeof err === 'string' ? err : err?.message || 'Failed to cancel the order. Please try again.');
       } finally {
         setCancellingId(null);
       }
@@ -118,7 +120,7 @@ export default function MyOrders() {
         dispatch(fetchUserOrders());
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to submit return request. Please try again.');
+      toast.error(err.response?.data?.message || 'Failed to submit return request. Please try again.');
     } finally {
       setReturnSubmitting(false);
     }

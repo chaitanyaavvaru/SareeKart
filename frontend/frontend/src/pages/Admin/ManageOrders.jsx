@@ -19,9 +19,11 @@ import { fetchAdminOrders, updateOrderStatus } from '../../redux/slices/orderSli
 import refundService from '../../services/refundService';
 import api from '../../api/axiosConfig';
 import { REFUND_REASON_LABELS, RefundReasonCode } from '../../constants/refundConstants';
+import { useToast } from '../../hooks/useToast';
 
 export default function ManageOrders() {
   const dispatch = useDispatch();
+  const toast = useToast();
   
   const { adminOrders, loading, error } = useSelector(state => state.orders);
   
@@ -64,7 +66,7 @@ export default function ManageOrders() {
         setSelectedOrder(prev => ({ ...prev, status: newStatus }));
       }
     } catch (err) {
-      alert(err || 'Failed to update order status. Please try again.');
+      toast.error(typeof err === 'string' ? err : err?.message || 'Failed to update order status. Please try again.');
     } finally {
       setUpdatingId(null);
     }
@@ -104,7 +106,7 @@ export default function ManageOrders() {
     e.preventDefault();
     if (!trackingModalOrder) return;
     if (!trackingNumber.trim()) {
-      alert('Tracking number is required');
+      toast.warning('Tracking number is required');
       return;
     }
     try {
@@ -117,7 +119,7 @@ export default function ManageOrders() {
       setTrackingModalOrder(null);
       dispatch(fetchAdminOrders());
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to update tracking');
+      toast.error(err.response?.data?.message || 'Failed to update tracking');
     } finally {
       setTrackingLoading(false);
     }
@@ -141,7 +143,7 @@ export default function ManageOrders() {
       setReturnDecisionOrder(null);
       dispatch(fetchAdminOrders());
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to record return decision');
+      toast.error(err.response?.data?.message || 'Failed to record return decision');
     } finally {
       setReturnDecisionLoading(false);
     }

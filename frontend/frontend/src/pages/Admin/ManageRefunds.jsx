@@ -6,6 +6,7 @@ import {
 import refundService from '../../services/refundService';
 import api from '../../api/axiosConfig';
 import { REFUND_REASON_LABELS, REFUND_STATUS_LABELS } from '../../constants/refundConstants';
+import { useToast } from '../../hooks/useToast';
 
 const STATUS_TABS = ['All', 'PENDING', 'SUCCESS', 'FAILED'];
 
@@ -19,6 +20,7 @@ function statusBadge(status) {
 }
 
 export default function ManageRefunds() {
+  const toast = useToast();
   const [refunds, setRefunds] = useState([]);
   const [anomalies, setAnomalies] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -86,7 +88,7 @@ export default function ManageRefunds() {
       await api.post('/admin/reconciliation/refunds/run');
       await fetchAll();
     } catch (e) {
-      alert(e.response?.data?.message || 'Reconciliation failed');
+      toast.error(e.response?.data?.message || 'Reconciliation failed');
     } finally { setReconciling(false); }
   };
 
@@ -113,7 +115,7 @@ export default function ManageRefunds() {
     } finally { setResolving(false); }
   };
   const resolveOne = async (id) => {
-    try { await api.patch(`/admin/reconciliation/anomalies/${id}/resolve`); await fetchAll(); } catch (e) { alert(e.response?.data?.message || 'Resolve failed'); }
+    try { await api.patch(`/admin/reconciliation/anomalies/${id}/resolve`); await fetchAll(); } catch (e) { toast.error(e.response?.data?.message || 'Resolve failed'); }
   };
 
   const fmt = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n || 0);

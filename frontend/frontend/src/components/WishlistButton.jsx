@@ -3,9 +3,11 @@ import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Heart } from 'lucide-react';
 import api from '../api/axiosConfig';
+import { useToast } from '../hooks/useToast';
 
 export default function WishlistButton({ productId, initialWishlisted = false, onToggleSuccess }) {
   const { user } = useSelector(state => state.auth);
+  const toast = useToast();
   const [isWishlisted, setIsWishlisted] = useState(() => initialWishlisted);
   const [loading, setLoading] = useState(false);
 
@@ -13,7 +15,7 @@ export default function WishlistButton({ productId, initialWishlisted = false, o
     e.preventDefault();
     e.stopPropagation();
     if (!user) {
-      alert("Please login to manage your wishlist.");
+      toast.info('Please login to manage your wishlist.');
       return;
     }
     try {

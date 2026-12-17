@@ -3,9 +3,11 @@ import { useParams, Link } from 'react-router-dom';
 import { Loader2, Heart, Calendar, AlertCircle } from 'lucide-react';
 import trousseauService from '../../services/trousseauService';
 import ItemCard from './components/ItemCard';
+import { useToast } from '../../hooks/useToast';
 
 export default function TrousseauSharedViewPage() {
   const { token } = useParams();
+  const toast = useToast();
   const [board, setBoard] = useState(null);
   const [activeCeremonyId, setActiveCeremonyId] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -92,7 +94,7 @@ export default function TrousseauSharedViewPage() {
     } catch {
       // Revert on error
       setUserVotes((prev) => ({ ...prev, [itemId]: oldVote }));
-      alert('Could not record your vote. Please check your network connection.');
+      toast.error('Could not record your vote. Please check your network connection.');
     } finally {
       setVoteSubmitting(false);
     }

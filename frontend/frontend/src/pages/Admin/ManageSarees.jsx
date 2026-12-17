@@ -14,8 +14,10 @@ import {
 import productService from '../../services/productService';
 import categoryService from '../../services/categoryService';
 import SafeImage from '../../components/common/SafeImage';
+import { useToast } from '../../hooks/useToast';
 
 export default function ManageSarees() {
+  const toast = useToast();
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -182,7 +184,7 @@ export default function ManageSarees() {
         fetchProducts();
       } catch (err) {
         console.error('Failed to delete product:', err);
-        alert(err.response?.data?.message || 'Error deleting product.');
+        toast.error(err.response?.data?.message || 'Error deleting product.');
         setLoading(false);
       }
     }

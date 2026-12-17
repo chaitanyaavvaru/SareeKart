@@ -6,9 +6,11 @@ import api from '../../api/axiosConfig';
 import SafeImage from '../../components/common/SafeImage';
 import { addToCart } from '../../redux/slices/cartSlice';
 import SEO from '../../components/common/SEO';
+import { useToast } from '../../hooks/useToast';
 
 export default function WishlistPage() {
   const dispatch = useDispatch();
+  const toast = useToast();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -31,7 +33,7 @@ export default function WishlistPage() {
   }, []);
 
   const handleRemove = async (productId) => {
-    try { await api.delete(`/wishlist/${productId}`); setItems(prev => prev.filter(i => (i.product?.id || i.id) !== productId)); } catch (e) { alert(e.response?.data?.message || 'Remove failed'); }
+    try { await api.delete(`/wishlist/${productId}`); setItems(prev => prev.filter(i => (i.product?.id || i.id) !== productId)); } catch (e) { toast.error(e.response?.data?.message || 'Remove failed'); }
   };
 
   const handleAddToCart = (product) => {

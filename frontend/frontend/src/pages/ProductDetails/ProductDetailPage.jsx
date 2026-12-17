@@ -7,10 +7,12 @@ import productService from '../../services/productService';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import api from '../../api/axiosConfig';
 import SafeImage from '../../components/common/SafeImage';
+import { useToast } from '../../hooks/useToast';
 
 export default function ProductDetailPage() {
   const { id } = useParams();
   const dispatch = useDispatch();
+  const toast = useToast();
   
   const { user } = useSelector(state => state.auth);
 
@@ -145,7 +147,7 @@ export default function ProductDetailPage() {
 
   const handleToggleWishlist = async () => {
     if (!user) {
-      alert("Please login to manage your wishlist.");
+      toast.info('Please login to manage your wishlist.');
       return;
     }
     try {
@@ -210,7 +212,7 @@ export default function ProductDetailPage() {
         if (sumRes.data?.success) setRatingSummary(sumRes.data.data);
       } catch { /* ignore */ }
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to delete review.");
+      toast.error(err.response?.data?.message || 'Failed to delete review.');
     }
   };
 

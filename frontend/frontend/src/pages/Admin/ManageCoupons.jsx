@@ -4,6 +4,7 @@ import {
   Upload, Download, CheckSquare, Square, Calendar, Users, Tag
 } from 'lucide-react';
 import couponService from '../../services/couponService';
+import { useToast } from '../../hooks/useToast';
 
 // Discount type options matching backend enum
 const DISCOUNT_TYPES = [
@@ -31,6 +32,7 @@ function toLocalInput(dt) {
 }
 
 export default function ManageCoupons() {
+  const toast = useToast();
   const [coupons, setCoupons] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -276,7 +278,8 @@ export default function ManageCoupons() {
     setCsvPreview(null);
     setCsvErrors([]);
     if (fileRef.current) fileRef.current.value = '';
-    alert(`CSV import done: ${ok} succeeded, ${fail} failed`);
+    const status = fail > 0 && ok === 0 ? 'error' : fail > 0 ? 'warning' : 'success';
+    toast.showToast(`CSV import done: ${ok} succeeded, ${fail} failed`, status);
     load();
   };
 
