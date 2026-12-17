@@ -292,13 +292,19 @@ test.describe.serial('SareeKart V15 Reviews & V16 Shipment Tracking / Returns E2
 
       await expect(buyerPage.getByText('Added to Your Collection')).toBeVisible({ timeout: 5000 });
       await buyerPage.getByRole('button', { name: /view cart/i }).click();
+      const addressesLoaded = buyerPage.waitForResponse(
+        (res) => res.url().includes('/api/addresses') && res.request().method() === 'GET'
+      );
       await buyerPage.getByRole('button', { name: /proceed to checkout/i }).click();
 
       await expect(buyerPage).toHaveURL(/\/checkout/);
       await expect(buyerPage.getByRole('heading', { name: /delivery information/i })).toBeVisible({ timeout: 10000 });
+      await addressesLoaded;
 
       const deliverSavedBtn = buyerPage.getByRole('button', { name: /deliver here & proceed/i });
-      if (await deliverSavedBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+      const proceedNewBtn = buyerPage.getByRole('button', { name: /proceed to payment/i });
+      await expect(deliverSavedBtn.or(proceedNewBtn)).toBeVisible({ timeout: 5000 });
+      if (await deliverSavedBtn.isVisible()) {
         await deliverSavedBtn.click();
       } else {
         await buyerPage.getByPlaceholder("Recipient's full name").fill('Priya Nair');

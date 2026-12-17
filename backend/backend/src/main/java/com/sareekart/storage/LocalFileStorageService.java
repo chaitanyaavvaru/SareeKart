@@ -32,12 +32,13 @@ public class LocalFileStorageService implements FileStorageService {
     public String store(Long productId, MultipartFile file) {
         validator.validate(file);
         String ext = validator.extensionFor(file.getContentType());
-        String key = "products/" + productId + "/" + UUID.randomUUID() + "." + ext;
+        String filename = UUID.randomUUID() + "." + ext;
+        String key = "products/" + productId + "/" + filename;
 
         Path dir = Paths.get(properties.getUploadDir(), "products", String.valueOf(productId));
         try {
             Files.createDirectories(dir);
-            Path target = dir.resolve(UUID.randomUUID() + "." + ext);
+            Path target = dir.resolve(filename);
             try (var is = file.getInputStream()) {
                 Files.copy(is, target, StandardCopyOption.REPLACE_EXISTING);
             }

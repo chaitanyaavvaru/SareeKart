@@ -1,9 +1,12 @@
 package com.sareekart;
 
+import com.sareekart.config.FileStorageProperties;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -14,9 +17,14 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.lang.NonNull;
 import org.springframework.lang.Nullable;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = "app.storage.provider=local")
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ImageUploadIntegrationTest {
 
@@ -33,8 +42,11 @@ class ImageUploadIntegrationTest {
         new ParameterizedTypeReference<>() {};
 
     @Autowired private TestRestTemplate rest;
-    private static String customerToken, adminToken;
-    private static long productId;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private FileStorageProperties storageProperties;
+    private String customerToken, adminToken;
+    private long productId;
+    private String uploadedImageUrl;
 
     private static Map<String, Object> bodyOf(ResponseEntity<Map<String, Object>> res) {
         return Objects.requireNonNull(res.getBody(), "Response body must not be null");
@@ -99,11 +111,21 @@ class ImageUploadIntegrationTest {
 
     @Test
     @Order(2)
-    @DisplayName("valid JPEG upload succeeds")
+    @DisplayName("valid JPEG upload succeeds and stored URL is publicly retrievable")
     void validUpload() {
         byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0};
         var res = upload(productId, jpeg, "image/jpeg", "saree.jpg", adminToken);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
+        Object urlsObj = dataMap(res).get("urls");
+        assertThat(urlsObj).isInstanceOf(List.class);
+        List<?> urls = (List<?>) urlsObj;
+        assertThat(urls).hasSize(1);
+        uploadedImageUrl = Objects.requireNonNull(urls.get(0)).toString();
+        assertThat(uploadedImageUrl).startsWith("/uploads/products/" + productId + "/");
+
+        ResponseEntity<byte[]> fetched = rest.getForEntity(uploadedImageUrl, byte[].class);
+        assertThat(fetched.getStatusCode().value()).isEqualTo(200);
+        assertThat(fetched.getBody()).isEqualTo(jpeg);
     }
 
     @Test
@@ -170,6 +192,7 @@ class ImageUploadIntegrationTest {
     @DisplayName("updating product with images and variants retains Hibernate orphanRemoval collections")
     void updateProductWithVariants_preservesOrphanRemovalCollections() {
         String variantSku = "SK-VAR-" + productId;
+        String imageUrl = uploadedImageUrl != null ? uploadedImageUrl : "/uploads/products/" + productId + "/test.jpg";
         Map<String, Object> updateBody = Map.of(
             "name", "Image Test Saree Updated",
             "categoryId", 1,
@@ -177,7 +200,7 @@ class ImageUploadIntegrationTest {
             "sku", "SK-UPD-" + productId,
             "active", true,
             "images", List.of(Map.of(
-                "url", "/uploads/products/sample.png",
+                "url", imageUrl,
                 "altText", "Front drape",
                 "isPrimary", true,
                 "sortOrder", 0
@@ -204,5 +227,26 @@ class ImageUploadIntegrationTest {
             new HttpEntity<>(updateBody, json(adminToken)), MAP_TYPE);
         assertThat(secondUpdate.getStatusCode().value()).isEqualTo(200);
         assertThat(dataMap(secondUpdate).get("totalStock")).isEqualTo(12);
+    }
+
+    @AfterAll
+    void cleanup() throws Exception {
+        if (productId > 0) {
+            if (uploadedImageUrl != null && adminToken != null) {
+                rest.exchange(
+                    "/products/" + productId + "/images?url=" + uploadedImageUrl,
+                    HttpMethod.DELETE, new HttpEntity<>(json(adminToken)), MAP_TYPE);
+            }
+            jdbc.update("DELETE FROM products WHERE id = ?", productId);
+
+            Path productUploadDir = Paths.get(storageProperties.getUploadDir(), "products", String.valueOf(productId));
+            if (Files.exists(productUploadDir)) {
+                try (var stream = Files.walk(productUploadDir)) {
+                    for (Path p : stream.sorted(Comparator.reverseOrder()).toList()) {
+                        Files.deleteIfExists(p);
+                    }
+                }
+            }
+        }
     }
 }

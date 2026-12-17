@@ -2,27 +2,29 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+const backendProxy = {
+  '/api': {
+    target: 'http://localhost:8081',
+    changeOrigin: true,
+    secure: false,
+  },
+  '/uploads': {
+    target: 'http://localhost:8081',
+    changeOrigin: true,
+    secure: false,
+    rewrite: (path) => path.replace(/^\/uploads/, '/api/uploads'),
+  },
+};
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
-    proxy: {
-      '/api': {
-        target: 'http://localhost:8081',
-        changeOrigin: true,
-        secure: false,
-      },
-    },
+    proxy: backendProxy,
   },
   preview: {
     port: 5173,
-    proxy: {
-      '/api': {
-        target: 'http://localhost:8081',
-        changeOrigin: true,
-        secure: false,
-      },
-    },
+    proxy: backendProxy,
   },
   build: {
     chunkSizeWarningLimit: 600,

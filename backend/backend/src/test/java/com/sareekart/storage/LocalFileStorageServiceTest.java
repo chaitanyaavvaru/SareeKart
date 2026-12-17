@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,15 +41,24 @@ class LocalFileStorageServiceTest {
     }
 
     @Test
-    @DisplayName("stores file and returns /uploads/ URL")
+    @DisplayName("stores file and returns /uploads/ URL matching actual file on disk")
     void storeAndReturnUrl() throws Exception {
-        String url = service.store(1L, jpeg("test.jpg"));
+        byte[] content = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x00, 0x01};
+        MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", content);
+        String url = service.store(1L, file);
 
         assertThat(url).startsWith("/uploads/products/1/");
         assertThat(url).endsWith(".jpg");
         String key = service.extractKey(url);
         assertThat(key).isNotNull();
         assertThat(key).doesNotContain("../");
+
+        Path storedFile = tempDir.resolve(java.util.Objects.requireNonNull(key));
+        assertThat(Files.exists(storedFile)).isTrue();
+        assertThat(Files.readAllBytes(storedFile)).isEqualTo(content);
+
+        service.delete(url);
+        assertThat(Files.exists(storedFile)).isFalse();
     }
 
     @Test

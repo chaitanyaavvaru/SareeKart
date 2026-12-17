@@ -3,6 +3,7 @@ package com.sareekart.config;
 import com.sareekart.security.CustomAccessDeniedHandler;
 import com.sareekart.security.JwtAuthenticationFilter;
 import com.sareekart.security.UserDetailsServiceImpl;
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -66,8 +67,11 @@ public class SecurityConfig {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(ex -> ex.accessDeniedHandler(accessDeniedHandler))
             .authorizeHttpRequests(auth -> auth
-                // Public read endpoints
+                // Allow async SSE completions/errors without re-running authorization on committed responses
+                .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
+                // Public read endpoints and local static uploads
                 .requestMatchers(HttpMethod.GET, "/products/**", "/categories/**").permitAll()
+                .requestMatchers("/uploads/**").permitAll()
                 .requestMatchers("/health/**", "/actuator/**").permitAll()
                 // Swagger / OpenAPI documentation
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
