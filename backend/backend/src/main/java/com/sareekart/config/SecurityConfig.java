@@ -2,6 +2,7 @@ package com.sareekart.config;
 
 import com.sareekart.security.CustomUserDetailsService;
 import com.sareekart.security.JwtAuthenticationFilter;
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -109,6 +110,7 @@ public class SecurityConfig {
                 response.getWriter().write("{\"success\":false,\"message\":\"Not authorised to perform this action\"}");
             }))
             .authorizeHttpRequests(auth -> auth
+                .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                 .requestMatchers("/api/auth/generate-recovery-key").authenticated()
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/uploads/saree-photos/**").permitAll()
