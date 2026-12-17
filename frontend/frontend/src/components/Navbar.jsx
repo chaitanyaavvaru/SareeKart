@@ -1,5 +1,5 @@
 
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -22,6 +22,9 @@ export default function Navbar() {
   
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const isHome = pathname === '/';
+  const isSolidNav = isScrolled || !isHome;
   
   const { isAuthenticated, user } = useSelector(state => state.auth);
 
@@ -45,14 +48,14 @@ export default function Navbar() {
   };
 
   const navItemClass = `px-3 py-2 text-xs font-semibold uppercase tracking-widest transition-colors relative group cursor-pointer ${
-    isScrolled ? 'text-[#22181C] hover:text-[#C89B3C]' : 'text-white/90 hover:text-[#C89B3C]'
+    isSolidNav ? 'text-[#22181C] hover:text-[#C89B3C]' : 'text-white/90 hover:text-[#C89B3C]'
   }`;
 
-  const iconClass = isScrolled ? 'text-[#22181C] hover:text-[#C89B3C]' : 'text-white hover:text-[#C89B3C]';
+  const iconClass = isSolidNav ? 'text-[#22181C] hover:text-[#C89B3C]' : 'text-white hover:text-[#C89B3C]';
 
   return (
-    <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
-      isScrolled 
+    <nav className={`${isHome ? 'fixed top-0 left-0 right-0' : 'relative'} z-50 transition-all duration-500 ${
+      isSolidNav 
         ? 'bg-[#F9F6F1]/95 backdrop-blur-md shadow-sm border-b border-[#E6DFD3] py-2' 
         : 'bg-transparent py-4'
     }`}>
@@ -64,7 +67,7 @@ export default function Navbar() {
             <Link 
               to="/" 
               className={`text-2xl font-bold font-serif tracking-[0.2em] uppercase transition-colors ${
-                isScrolled ? 'text-[#2B0F1E]' : 'text-white'
+                isSolidNav ? 'text-[#2B0F1E]' : 'text-white'
               }`}
             >
               SareeKart
@@ -129,7 +132,7 @@ export default function Navbar() {
           <div className="flex items-center gap-2 sm:gap-4">
             {/* Search Bar */}
             <div className="hidden md:block">
-              <SearchBar isScrolled={isScrolled} />
+              <SearchBar isScrolled={isSolidNav} />
             </div>
 
             {/* Wishlist Link */}
@@ -143,7 +146,7 @@ export default function Navbar() {
             </Link>
 
             {/* Cart Icon */}
-            <CartButton isScrolled={isScrolled} />
+            <CartButton isScrolled={isSolidNav} />
 
             {/* User Profile */}
             <div className="relative group">
@@ -183,7 +186,7 @@ export default function Navbar() {
                 <Link 
                   to="/login"
                   className={`flex items-center gap-1.5 px-4 py-2 rounded-full border transition-all text-xs font-bold uppercase tracking-widest ${
-                    isScrolled 
+                    isSolidNav 
                       ? 'border-[#22181C] text-[#22181C] hover:bg-[#22181C] hover:text-white' 
                       : 'border-white/40 text-white hover:border-white hover:bg-white hover:text-[#2B0F1E]'
                   }`}

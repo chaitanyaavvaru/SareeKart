@@ -24,34 +24,40 @@
   --color-error: #dc2626;
 }
 
-/* Base styles */
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
+/* Base styles inside @layer base so Tailwind v4 @layer utilities (p-*, m-*, etc.) take precedence */
+@layer base {
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
 
-body {
-  font-family: 'Poppins', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  background-color: var(--color-cream);
-  color: var(--color-text-primary);
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
+  html {
+    scroll-padding-top: 6rem;
+  }
 
-h1, h2, h3, h4, h5, h6, .font-serif {
-  font-family: 'Playfair Display', Georgia, serif;
-}
+  body {
+    font-family: 'Poppins', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background-color: var(--color-cream);
+    color: var(--color-text-primary);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 
-a {
-  text-decoration: none;
-  color: inherit;
-}
+  h1, h2, h3, h4, h5, h6, .font-serif {
+    font-family: 'Playfair Display', Georgia, serif;
+  }
 
-img {
-  max-width: 100%;
-  height: auto;
+  a {
+    text-decoration: none;
+    color: inherit;
+  }
+
+  img {
+    max-width: 100%;
+    height: auto;
+  }
 }
 
 /* Scrollbar styling */

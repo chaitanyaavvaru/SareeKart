@@ -52,7 +52,7 @@ export default function AddItemModal({
       }
     };
 
-    const debounceTimer = setTimeout(fetchCatalog, 300);
+    const debounceTimer = setTimeout(fetchCatalog, searchQuery.trim() ? 300 : 0);
     return () => {
       isMounted = false;
       clearTimeout(debounceTimer);
@@ -75,7 +75,7 @@ export default function AddItemModal({
       });
       handleClose();
     } catch (err) {
-      setError(err || 'Failed to add saree to ceremony.');
+      setError(typeof err === 'string' ? err : err?.message || 'Failed to add saree to ceremony.');
     } finally {
       setSubmitting(false);
     }
@@ -142,16 +142,21 @@ export default function AddItemModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
                 {products.map((p) => {
                   const isPinned = existingProductIds.includes(p.id);
+                  const isOutOfStock = typeof p.totalStock === 'number' && p.totalStock <= 0;
+                  const isDisabled = isPinned || isOutOfStock;
                   const isSelected = selectedProduct?.id === p.id;
-                  const price = p.effectivePrice || p.salePrice || p.basePrice || 0;
-                  const img = p.primaryImage?.url || p.images?.[0]?.url || p.image;
+                  const price = p.price ?? p.effectivePrice ?? p.salePrice ?? p.basePrice ?? 0;
+                  const img =
+                    typeof p.images?.[0] === 'string'
+                      ? p.images[0]
+                      : p.primaryImage?.url || p.images?.[0]?.url || p.image;
 
                   return (
                     <div
                       key={p.id}
-                      onClick={() => !isPinned && setSelectedProduct(p)}
+                      onClick={() => !isDisabled && setSelectedProduct(p)}
                       className={`p-2.5 rounded-xl border transition-all flex items-center gap-3 ${
-                        isPinned
+                        isDisabled
                           ? 'opacity-50 bg-gray-50 border-gray-200 cursor-not-allowed'
                           : isSelected
                           ? 'bg-[#FAF8F5] border-[#C89B3C] ring-1 ring-[#C89B3C] cursor-pointer'
@@ -175,6 +180,9 @@ export default function AddItemModal({
                         </p>
                         {isPinned && (
                           <span className="text-[10px] text-gray-400 font-medium">Already added</span>
+                        )}
+                        {!isPinned && isOutOfStock && (
+                          <span className="text-[10px] text-rose-500 font-medium">Out of stock</span>
                         )}
                       </div>
 

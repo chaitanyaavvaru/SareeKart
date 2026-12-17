@@ -145,6 +145,7 @@ const initialState = {
   board: null,
   activeCeremonyId: null,
   loading: false,
+  initialized: false,
   actionLoading: false,
   error: null,
   sseConnected: false,
@@ -218,6 +219,7 @@ const trousseauSlice = createSlice({
       })
       .addCase(fetchMyBoard.fulfilled, (state, action) => {
         state.loading = false;
+        state.initialized = true;
         state.board = action.payload;
         if (action.payload?.ceremonies?.length > 0) {
           if (!state.activeCeremonyId || !action.payload.ceremonies.some((c) => c.id === state.activeCeremonyId)) {
@@ -229,6 +231,7 @@ const trousseauSlice = createSlice({
       })
       .addCase(fetchMyBoard.rejected, (state, action) => {
         state.loading = false;
+        state.initialized = true;
         state.error = action.payload;
       })
 
@@ -327,7 +330,12 @@ const trousseauSlice = createSlice({
       // convertToCart
       .addCase(convertToCart.fulfilled, (state, action) => {
         state.conversionResult = action.payload;
-      });
+      })
+      // Reset cached board state on logout so another account starts clean
+      .addMatcher(
+        (action) => action.type === 'auth/logout',
+        () => initialState
+      );
   },
 });
 

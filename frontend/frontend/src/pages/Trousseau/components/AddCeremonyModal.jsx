@@ -41,7 +41,7 @@ export default function AddCeremonyModal({ isOpen, onClose, onAddCeremony }) {
       setNotes('');
       onClose();
     } catch (err) {
-      setError(err || 'Failed to add ceremony.');
+      setError(typeof err === 'string' ? err : err?.message || 'Failed to add ceremony.');
     } finally {
       setSubmitting(false);
     }

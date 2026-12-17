@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Loader2, CheckCircle2 } from 'lucide-react';
 import {
@@ -33,6 +33,7 @@ export default function TrousseauStudioPage() {
     board,
     activeCeremonyId,
     loading,
+    initialized,
     actionLoading,
     sseConnected,
     conversionResult,
@@ -49,8 +50,11 @@ export default function TrousseauStudioPage() {
   const [editDate, setEditDate] = useState('');
   const [editBudget, setEditBudget] = useState('');
 
-  // Initial fetch on mount
+  // Guard initial fetch against StrictMode double-invocation and premature empty-state flash
+  const hasFetchedRef = useRef(false);
   useEffect(() => {
+    if (hasFetchedRef.current) return;
+    hasFetchedRef.current = true;
     dispatch(fetchMyBoard());
   }, [dispatch]);
 
@@ -67,44 +71,92 @@ export default function TrousseauStudioPage() {
   useEffect(() => {
     if (!board?.id) return;
 
-    let eventSource = null;
-    try {
-      // Connect to SSE stream
-      eventSource = new EventSource(`/api/trousseau/boards/${board.id}/stream`, {
-        withCredentials: true,
-      });
+    const token = localStorage.getItem('sareekart_token');
+    if (!token) return;
 
-      eventSource.addEventListener('CONNECTED', () => {
+    const controller = new AbortController();
+    let reconnectTimer = null;
+
+    const handleSseEvent = (type, rawData) => {
+      if (type === 'CONNECTED') {
         dispatch(setSseConnected(true));
-      });
+        return;
+      }
+      if (!rawData) return;
+      try {
+        const data = JSON.parse(rawData);
+        dispatch(applyLiveEvent({ type, data }));
+      } catch (e) {
+        console.error(`Failed to parse SSE event: ${type}`, e);
+      }
+    };
 
-      const handleEvent = (type) => (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          dispatch(applyLiveEvent({ type, data }));
-        } catch (e) {
-          console.error(`Failed to parse SSE event: ${type}`, e);
+    const connectSse = async () => {
+      try {
+        const response = await fetch(`/api/trousseau/boards/${board.id}/stream`, {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'text/event-stream',
+          },
+          signal: controller.signal,
+        });
+
+        if (!response.ok || !response.body) {
+          dispatch(setSseConnected(false));
+          return;
         }
-      };
 
-      eventSource.addEventListener('CEREMONY_ADDED', handleEvent('CEREMONY_ADDED'));
-      eventSource.addEventListener('CEREMONY_REMOVED', handleEvent('CEREMONY_REMOVED'));
-      eventSource.addEventListener('ITEM_ADDED', handleEvent('ITEM_ADDED'));
-      eventSource.addEventListener('ITEM_REMOVED', handleEvent('ITEM_REMOVED'));
-      eventSource.addEventListener('VOTE_CAST', handleEvent('VOTE_CAST'));
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
 
-      eventSource.onerror = () => {
-        dispatch(setSseConnected(false));
-      };
-    } catch (err) {
-      console.warn('SSE subscription unavailable:', err);
-    }
+        while (!controller.signal.aborted) {
+          const { value, done } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+
+          let boundaryIdx = buffer.indexOf('\n\n');
+          while (boundaryIdx !== -1) {
+            const rawFrame = buffer.slice(0, boundaryIdx);
+            buffer = buffer.slice(boundaryIdx + 2);
+
+            if (rawFrame.trim()) {
+              let eventType = 'message';
+              const dataLines = [];
+              for (const line of rawFrame.split('\n')) {
+                if (line.startsWith('event:')) {
+                  eventType = line.slice(6).replace(/^ /, '').trim() || 'message';
+                } else if (line.startsWith('data:')) {
+                  dataLines.push(line.slice(5).replace(/^ /, ''));
+                }
+              }
+              handleSseEvent(eventType, dataLines.join('\n'));
+            }
+
+            boundaryIdx = buffer.indexOf('\n\n');
+          }
+        }
+      } catch (err) {
+        if (controller.signal.aborted || err?.name === 'AbortError') {
+          return;
+        }
+        console.warn('SSE subscription interrupted:', err);
+      } finally {
+        if (!controller.signal.aborted) {
+          dispatch(setSseConnected(false));
+          reconnectTimer = setTimeout(connectSse, 3000);
+        }
+      }
+    };
+
+    connectSse();
 
     return () => {
-      if (eventSource) {
-        eventSource.close();
-        dispatch(setSseConnected(false));
-      }
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      controller.abort();
+      dispatch(setSseConnected(false));
     };
   }, [board?.id, dispatch]);
 
@@ -134,7 +186,7 @@ export default function TrousseauStudioPage() {
             notes: 'Main wedding ritual sarees',
           },
         })
-      );
+      ).unwrap();
     }
   };
 
@@ -150,51 +202,51 @@ export default function TrousseauStudioPage() {
           budgetLimit: editBudget ? Number(editBudget) : null,
         },
       })
-    );
+    ).unwrap();
     setIsEditModalOpen(false);
   };
 
   const handleArchiveBoard = async () => {
     if (!board?.id) return;
-    await dispatch(archiveBoard(board.id));
+    await dispatch(archiveBoard(board.id)).unwrap();
   };
 
   const handleAddCeremony = async (data) => {
     if (!board?.id) return;
-    await dispatch(addCeremony({ boardId: board.id, data }));
+    await dispatch(addCeremony({ boardId: board.id, data })).unwrap();
   };
 
   const handleRemoveCeremony = async (ceremonyId) => {
     if (!board?.id) return;
-    await dispatch(removeCeremony({ boardId: board.id, ceremonyId }));
+    await dispatch(removeCeremony({ boardId: board.id, ceremonyId })).unwrap();
   };
 
   const handleAddItem = async (data) => {
     if (!board?.id || !activeCeremony?.id) return;
-    await dispatch(addItem({ boardId: board.id, ceremonyId: activeCeremony.id, data }));
+    await dispatch(addItem({ boardId: board.id, ceremonyId: activeCeremony.id, data })).unwrap();
   };
 
   const handleRemoveItem = async (itemId) => {
     if (!board?.id || !activeCeremony?.id) return;
-    await dispatch(removeItem({ boardId: board.id, ceremonyId: activeCeremony.id, itemId }));
+    await dispatch(removeItem({ boardId: board.id, ceremonyId: activeCeremony.id, itemId })).unwrap();
   };
 
   const handleAddCollaborator = async (data) => {
     if (!board?.id) return;
-    await dispatch(addCollaborator({ boardId: board.id, data }));
+    await dispatch(addCollaborator({ boardId: board.id, data })).unwrap();
   };
 
   const handleRevokeCollaborator = async (collaboratorId) => {
     if (!board?.id) return;
-    await dispatch(revokeCollaborator({ boardId: board.id, collaboratorId }));
+    await dispatch(revokeCollaborator({ boardId: board.id, collaboratorId })).unwrap();
   };
 
   const handleConvertToCart = async (ceremonyId, itemIds) => {
     if (!board?.id) return;
-    await dispatch(convertToCart({ boardId: board.id, ceremonyId, data: { itemIds } }));
+    await dispatch(convertToCart({ boardId: board.id, ceremonyId, data: { itemIds } })).unwrap();
   };
 
-  if (loading) {
+  if (loading || (!initialized && !board)) {
     return (
       <div className="min-h-[70vh] flex flex-col items-center justify-center gap-3 text-text-muted">
         <Loader2 className="w-8 h-8 animate-spin text-[#C89B3C]" />

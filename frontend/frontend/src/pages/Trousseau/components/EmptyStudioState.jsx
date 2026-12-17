@@ -23,7 +23,7 @@ export default function EmptyStudioState({ onCreateBoard, loading = false }) {
         budgetLimit: budgetLimit ? Number(budgetLimit) : null,
       });
     } catch (err) {
-      setError(err || 'Failed to initialize trousseau board.');
+      setError(typeof err === 'string' ? err : err?.message || 'Failed to initialize trousseau board.');
     }
   };
 

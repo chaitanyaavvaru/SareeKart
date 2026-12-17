@@ -34,7 +34,7 @@ export default function CollaboratorsDrawer({
       setPhone('');
       setEmail('');
     } catch (err) {
-      setError(err || 'Failed to invite family member.');
+      setError(typeof err === 'string' ? err : err?.message || 'Failed to invite family member.');
     } finally {
       setSubmitting(false);
     }
@@ -42,7 +42,9 @@ export default function CollaboratorsDrawer({
 
   const copyShareLink = (token) => {
     const url = `${window.location.origin}/trousseau/share/${token}`;
-    navigator.clipboard.writeText(url);
+    if (navigator.clipboard?.writeText) {
+      Promise.resolve(navigator.clipboard.writeText(url)).catch(() => {});
+    }
     setCopiedToken(token);
     setTimeout(() => setCopiedToken(null), 2500);
   };
