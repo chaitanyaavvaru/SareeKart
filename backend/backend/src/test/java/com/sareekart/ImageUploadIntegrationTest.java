@@ -17,6 +17,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.lang.NonNull;
 import org.springframework.lang.Nullable;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -162,5 +163,46 @@ class ImageUploadIntegrationTest {
         assertThat(res.getStatusCode().value()).isEqualTo(200);
         Map<?, ?> product = dataMap(res);
         assertThat(product.get("name")).isEqualTo("Image Test Saree");
+    }
+
+    @Test
+    @Order(9)
+    @DisplayName("updating product with images and variants retains Hibernate orphanRemoval collections")
+    void updateProductWithVariants_preservesOrphanRemovalCollections() {
+        String variantSku = "SK-VAR-" + productId;
+        Map<String, Object> updateBody = Map.of(
+            "name", "Image Test Saree Updated",
+            "categoryId", 1,
+            "basePrice", 1200,
+            "sku", "SK-UPD-" + productId,
+            "active", true,
+            "images", List.of(Map.of(
+                "url", "/uploads/products/sample.png",
+                "altText", "Front drape",
+                "isPrimary", true,
+                "sortOrder", 0
+            )),
+            "variants", List.of(Map.of(
+                "size", "Free Size",
+                "color", "Crimson",
+                "stockQuantity", 12,
+                "priceAdjustment", 0,
+                "sku", variantSku,
+                "active", true
+            ))
+        );
+
+        ResponseEntity<Map<String, Object>> firstUpdate = rest.exchange(
+            "/admin/products/" + productId, HttpMethod.PUT,
+            new HttpEntity<>(updateBody, json(adminToken)), MAP_TYPE);
+        assertThat(firstUpdate.getStatusCode().value()).isEqualTo(200);
+        assertThat(dataMap(firstUpdate).get("name")).isEqualTo("Image Test Saree Updated");
+
+        // Re-updating with the same variant SKU exercises orphanRemoval flush prior to SKU uniqueness check
+        ResponseEntity<Map<String, Object>> secondUpdate = rest.exchange(
+            "/admin/products/" + productId, HttpMethod.PUT,
+            new HttpEntity<>(updateBody, json(adminToken)), MAP_TYPE);
+        assertThat(secondUpdate.getStatusCode().value()).isEqualTo(200);
+        assertThat(dataMap(secondUpdate).get("totalStock")).isEqualTo(12);
     }
 }

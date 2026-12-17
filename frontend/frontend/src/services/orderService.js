@@ -24,7 +24,7 @@ const orderService = {
    * Cancel an order (User only, status must be Pending/Processing)
    */
   cancelOrder: async (id) => {
-    const response = await api.put(`/orders/${id}/cancel`);
+    const response = await api.post(`/orders/${id}/cancel`);
     return response.data;
   },
 

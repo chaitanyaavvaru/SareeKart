@@ -10,7 +10,6 @@ import com.sareekart.entity.ProductVariant;
 import com.sareekart.exception.BadRequestException;
 import com.sareekart.exception.ResourceNotFoundException;
 import com.sareekart.repository.CategoryRepository;
-import com.sareekart.repository.ProductImageRepository;
 import com.sareekart.repository.ProductRepository;
 import com.sareekart.repository.ProductVariantRepository;
 import com.sareekart.util.NullSafety;
@@ -25,7 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -35,7 +36,6 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
-    private final ProductImageRepository productImageRepository;
     private final ProductVariantRepository productVariantRepository;
 
     @Transactional(readOnly = true)
@@ -148,7 +148,9 @@ public class ProductService {
 
         Product product = new Product();
         product.setName(request.getName());
-        product.setSlug(request.getSlug() != null ? request.getSlug() : generateSlug(request.getName()));
+        product.setSlug(request.getSlug() != null && !request.getSlug().isBlank()
+            ? request.getSlug()
+            : generateSlug(request.getName()));
         product.setDescription(request.getDescription());
         product.setShortDescription(request.getShortDescription());
         product.setBasePrice(request.getBasePrice());
@@ -164,51 +166,16 @@ public class ProductService {
         product.setImages(new ArrayList<>());
         product.setVariants(new ArrayList<>());
 
-        Product savedProduct = productRepository.save(product);
-
-        // Save images
         if (request.getImages() != null) {
-            final Product finalProduct = savedProduct;
-            List<ProductImage> images = request.getImages().stream()
-                .map(img -> {
-                    ProductImage image = new ProductImage();
-                    image.setProduct(finalProduct);
-                    image.setUrl(img.getUrl());
-                    image.setAltText(img.getAltText());
-                    image.setIsPrimary(img.getIsPrimary() != null ? img.getIsPrimary() : false);
-                    image.setSortOrder(img.getSortOrder() != null ? img.getSortOrder() : 0);
-                    return image;
-                })
-                .collect(Collectors.toList());
-            productImageRepository.saveAll(NullSafety.requirePresent(images, "Images list must not be null"));
-            savedProduct.setImages(images);
+            applyImages(product, request.getImages());
         }
-
-        // Save variants
         if (request.getVariants() != null) {
-            final Product finalProduct2 = savedProduct;
-            List<ProductVariant> variants = request.getVariants().stream()
-                .map(v -> {
-                    if (v.getSku() != null && productVariantRepository.existsBySku(v.getSku())) {
-                        throw new BadRequestException("Variant with SKU " + v.getSku() + " already exists");
-                    }
-                    ProductVariant variant = new ProductVariant();
-                    variant.setProduct(finalProduct2);
-                    variant.setSize(v.getSize());
-                    variant.setColor(v.getColor());
-                    variant.setStockQuantity(v.getStockQuantity() != null ? v.getStockQuantity() : 0);
-                    variant.setPriceAdjustment(v.getPriceAdjustment() != null ? v.getPriceAdjustment() : BigDecimal.ZERO);
-                    variant.setSku(v.getSku());
-                    variant.setActive(v.getActive() != null ? v.getActive() : true);
-                    return variant;
-                })
-                .collect(Collectors.toList());
-            productVariantRepository.saveAll(NullSafety.requirePresent(variants, "Variants list must not be null"));
-            savedProduct.setVariants(variants);
+            applyVariants(product, request.getVariants(), false);
         }
 
-        log.info("Created product: {}", product.getName());
-        return ProductResponse.from(product);
+        Product savedProduct = productRepository.save(product);
+        log.info("Created product: {}", savedProduct.getName());
+        return ProductResponse.from(savedProduct);
     }
 
     @Transactional
@@ -227,7 +194,7 @@ public class ProductService {
             .orElseThrow(() -> new ResourceNotFoundException("Category", "id", categoryId));
 
         product.setName(request.getName());
-        product.setSlug(request.getSlug() != null ? request.getSlug() : product.getSlug());
+        product.setSlug(request.getSlug() != null && !request.getSlug().isBlank() ? request.getSlug() : product.getSlug());
         product.setDescription(request.getDescription());
         product.setShortDescription(request.getShortDescription());
         product.setBasePrice(request.getBasePrice());
@@ -241,52 +208,59 @@ public class ProductService {
         product.setMetaTitle(request.getMetaTitle());
         product.setMetaDescription(request.getMetaDescription());
 
-        final Product finalProduct = product;
-
-        // Update images
         if (request.getImages() != null) {
-            productImageRepository.deleteByProductId(product.getId());
-            List<ProductImage> images = request.getImages().stream()
-                .map(img -> {
-                    ProductImage image = new ProductImage();
-                    image.setProduct(finalProduct);
-                    image.setUrl(img.getUrl());
-                    image.setAltText(img.getAltText());
-                    image.setIsPrimary(img.getIsPrimary() != null ? img.getIsPrimary() : false);
-                    image.setSortOrder(img.getSortOrder() != null ? img.getSortOrder() : 0);
-                    return image;
-                })
-                .collect(Collectors.toList());
-            productImageRepository.saveAll(NullSafety.requirePresent(images, "Images list must not be null"));
-            product.setImages(images);
+            applyImages(product, request.getImages());
         }
-
-        // Update variants
         if (request.getVariants() != null) {
-            productVariantRepository.deleteByProductId(product.getId());
-            List<ProductVariant> variants = request.getVariants().stream()
-                .map(v -> {
-                    if (v.getSku() != null && productVariantRepository.existsBySku(v.getSku())) {
-                        throw new BadRequestException("Variant with SKU " + v.getSku() + " already exists");
-                    }
-                    ProductVariant variant = new ProductVariant();
-                    variant.setProduct(finalProduct);
-                    variant.setSize(v.getSize());
-                    variant.setColor(v.getColor());
-                    variant.setStockQuantity(v.getStockQuantity() != null ? v.getStockQuantity() : 0);
-                    variant.setPriceAdjustment(v.getPriceAdjustment() != null ? v.getPriceAdjustment() : BigDecimal.ZERO);
-                    variant.setSku(v.getSku());
-                    variant.setActive(v.getActive() != null ? v.getActive() : true);
-                    return variant;
-                })
-                .collect(Collectors.toList());
-            productVariantRepository.saveAll(NullSafety.requirePresent(variants, "Variants list must not be null"));
-            product.setVariants(variants);
+            applyVariants(product, request.getVariants(), true);
         }
 
         product = productRepository.save(product);
         log.info("Updated product: {}", product.getName());
         return ProductResponse.from(product);
+    }
+
+    private void applyImages(Product product, List<ProductRequest.ProductImageRequest> imageRequests) {
+        // Mutate the managed PersistentBag in place rather than replacing it (orphanRemoval = true).
+        product.getImages().clear();
+        for (ProductRequest.ProductImageRequest img : imageRequests) {
+            ProductImage image = new ProductImage();
+            image.setProduct(product);
+            image.setUrl(img.getUrl());
+            image.setAltText(img.getAltText());
+            image.setIsPrimary(img.getIsPrimary() != null ? img.getIsPrimary() : false);
+            image.setSortOrder(img.getSortOrder() != null ? img.getSortOrder() : 0);
+            product.getImages().add(image);
+        }
+    }
+
+    private void applyVariants(
+            Product product,
+            List<ProductRequest.ProductVariantRequest> variantRequests,
+            boolean flushRemovedBeforeSkuCheck) {
+        boolean hadExisting = flushRemovedBeforeSkuCheck && !product.getVariants().isEmpty();
+        product.getVariants().clear();
+        if (hadExisting) {
+            productRepository.flush();
+        }
+        Set<String> seenSkus = new HashSet<>();
+        for (ProductRequest.ProductVariantRequest v : variantRequests) {
+            String variantSku = v.getSku();
+            if (variantSku != null && !variantSku.isBlank()) {
+                if (!seenSkus.add(variantSku) || productVariantRepository.existsBySku(variantSku)) {
+                    throw new BadRequestException("Variant with SKU " + variantSku + " already exists");
+                }
+            }
+            ProductVariant variant = new ProductVariant();
+            variant.setProduct(product);
+            variant.setSize(v.getSize());
+            variant.setColor(v.getColor());
+            variant.setStockQuantity(v.getStockQuantity() != null ? v.getStockQuantity() : 0);
+            variant.setPriceAdjustment(v.getPriceAdjustment() != null ? v.getPriceAdjustment() : BigDecimal.ZERO);
+            variant.setSku(variantSku);
+            variant.setActive(v.getActive() != null ? v.getActive() : true);
+            product.getVariants().add(variant);
+        }
     }
 
     @Transactional

@@ -61,6 +61,7 @@ export default function ManageOrders() {
     try {
       setUpdatingId(orderId);
       await dispatch(updateOrderStatus({ orderId, status: newStatus })).unwrap();
+      toast.success(`Order status updated to ${newStatus}`);
       // Auto-update modal if open
       if (selectedOrder && selectedOrder.id === orderId) {
         setSelectedOrder(prev => ({ ...prev, status: newStatus }));
@@ -109,13 +110,27 @@ export default function ManageOrders() {
       toast.warning('Tracking number is required');
       return;
     }
+    const trimmedUrl = trackingUrl.trim();
+    if (trimmedUrl) {
+      try {
+        const parsedUrl = new URL(trimmedUrl);
+        if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+          toast.warning('Tracking URL must use http:// or https://');
+          return;
+        }
+      } catch {
+        toast.warning('Please enter a valid tracking URL');
+        return;
+      }
+    }
     try {
       setTrackingLoading(true);
       await api.put(`/admin/orders/${trackingModalOrder.id}/shipment`, {
         courierName: courierName.trim(),
         trackingNumber: trackingNumber.trim(),
-        trackingUrl: trackingUrl.trim() || undefined
+        trackingUrl: trimmedUrl || undefined
       });
+      toast.success('Shipment tracking updated successfully');
       setTrackingModalOrder(null);
       dispatch(fetchAdminOrders());
     } catch (err) {
@@ -140,6 +155,7 @@ export default function ManageOrders() {
         approved: returnApproved,
         adminNotes: returnAdminNotes.trim() || undefined
       });
+      toast.success(returnApproved ? 'Return request approved' : 'Return request rejected');
       setReturnDecisionOrder(null);
       dispatch(fetchAdminOrders());
     } catch (err) {
@@ -524,7 +540,7 @@ export default function ManageOrders() {
             </div>
 
             {/* Form */}
-            <form onSubmit={handleSaveTracking} className="p-6 space-y-4">
+            <form onSubmit={handleSaveTracking} noValidate className="p-6 space-y-4">
               <div className="space-y-1">
                 <label className="block text-[11px] font-bold uppercase text-text-muted">Courier Partner <span className="text-red-500">*</span></label>
                 <select

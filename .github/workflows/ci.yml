@@ -68,7 +68,7 @@ jobs:
         run: npm test
       - name: Install Playwright
         run: npx playwright install --with-deps
-      - name: Playwright E2E (login, admin, wishlist, checkout, trousseau)
+      - name: Playwright E2E (login, admin, wishlist, checkout, trousseau, reviews-and-orders)
         run: |
           docker compose up -d --wait mysql
           cleanup() {

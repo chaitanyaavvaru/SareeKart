@@ -86,6 +86,7 @@ export default function MyOrders() {
       try {
         setCancellingId(orderId);
         await dispatch(cancelUserOrder(orderId)).unwrap();
+        toast.success('Order cancelled successfully');
       } catch (err) {
         toast.error(typeof err === 'string' ? err : err?.message || 'Failed to cancel the order. Please try again.');
       } finally {
@@ -95,7 +96,7 @@ export default function MyOrders() {
   };
 
   const handleCopyTracking = (orderId, trackingNumber) => {
-    navigator.clipboard.writeText(trackingNumber);
+    navigator.clipboard?.writeText?.(trackingNumber)?.catch?.(() => {});
     setCopiedId(orderId);
     setTimeout(() => setCopiedId(null), 2000);
   };
@@ -116,6 +117,7 @@ export default function MyOrders() {
         comment: returnComment.trim() || undefined
       });
       if (res.data?.success) {
+        toast.success('Return request submitted successfully');
         setReturnModalOrder(null);
         dispatch(fetchUserOrders());
       }
@@ -458,7 +460,7 @@ export default function MyOrders() {
 
                       <div className="space-y-2">
                         {/* 7-Day Return Request Button */}
-                        {order.status === 'DELIVERED' && (!order.returnStatus || order.returnStatus === 'NONE') && (
+                        {order.canReturn !== false && order.status === 'DELIVERED' && (!order.returnStatus || order.returnStatus === 'NONE') && (
                           <button
                             onClick={() => handleOpenReturnModal(order)}
                             className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#FAF8F5] border border-[#C9A227]/40 hover:border-[#C9A227] text-maroon hover:bg-white font-bold rounded-xl text-xs shadow-xs hover:shadow-md transition-all cursor-pointer"

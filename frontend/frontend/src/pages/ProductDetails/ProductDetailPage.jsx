@@ -75,8 +75,9 @@ export default function ProductDetailPage() {
           console.error("Error loading reviews", e);
         }
 
-        // Load wishlist status if authenticated
-        if (user) {
+        // Load wishlist status if authenticated customer (admins cannot access /wishlist)
+        const isAdminUser = Boolean(user?.roles?.includes('ROLE_ADMIN') || user?.role === 'ADMIN');
+        if (user && !isAdminUser) {
           try {
             const wishRes = await api.get('/wishlist');
             if (wishRes.data?.success) {
@@ -190,6 +191,7 @@ export default function ProductDetailPage() {
         setReviewComment('');
         setReviewTitle('');
         setReviewRating(5);
+        toast.success('Review submitted successfully');
         try {
           const sumRes = await api.get(`/products/${product.id}/reviews/summary`);
           if (sumRes.data?.success) setRatingSummary(sumRes.data.data);
@@ -207,6 +209,7 @@ export default function ProductDetailPage() {
     try {
       await api.delete(`/reviews/${reviewId}`);
       setReviews(prev => prev.filter(r => r.id !== reviewId));
+      toast.success('Review deleted successfully');
       try {
         const sumRes = await api.get(`/products/${product.id}/reviews/summary`);
         if (sumRes.data?.success) setRatingSummary(sumRes.data.data);
@@ -487,7 +490,7 @@ export default function ProductDetailPage() {
             <h3 className="text-lg font-bold font-serif text-[#3A1028]">Share Your Experience</h3>
             
             {user ? (
-              <form onSubmit={handleSubmitReview} className="space-y-4">
+              <form onSubmit={handleSubmitReview} noValidate className="space-y-4">
                 <div>
                   <label className="text-[10px] uppercase font-bold text-text-secondary block mb-1.5 tracking-wider">Your Rating</label>
                   <div className="flex items-center gap-1.5">
@@ -495,6 +498,7 @@ export default function ProductDetailPage() {
                       <button
                         key={starVal}
                         type="button"
+                        aria-label={`Rate ${starVal} star${starVal > 1 ? 's' : ''}`}
                         onClick={() => setReviewRating(starVal)}
                         className="focus:outline-none transition-transform hover:scale-110 cursor-pointer text-gray-300"
                       >
